@@ -163,7 +163,8 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// `peers`: flipping a pane between viewing and editing is a write to it, with
 /// no remount, and the undo history survives the round trip (unless a remote
 /// edit lands meanwhile: replaying one clears the history, read-only or not).
-/// Tab is not claimed while read-only, so it can move focus on. The editor
+/// Tab is not claimed while read-only: it moves focus on, and the editor
+/// gives up the keyboard as it does, so the next control gets the keys. The editor
 /// says so to assistive technology with `aria-readonly`. Leaving it out gives
 /// an editable editor.
 #[component]

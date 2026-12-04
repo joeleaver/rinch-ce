@@ -100,3 +100,28 @@ fn an_editor_mounted_read_only_refuses_edits_from_the_first_key() {
     assert!(press("Backspace"));
     assert_eq!(ed.handle.text(), "fixed");
 }
+
+#[test]
+fn tab_out_of_a_read_only_editor_hands_the_next_keys_on() {
+    // rinch moves its focus ring on an unclaimed Tab, but the editor's
+    // interceptor runs before anything else; if the editor kept the keyboard,
+    // Enter on the control the ring landed on would never reach it.
+    let ed = Mounted::mount("fixed", Signal::new(true));
+    assert!(press("ArrowRight"), "focused: keys are the editor's");
+    assert!(!press("Tab"), "Tab is left to the runtime");
+    assert!(
+        !press("Enter"),
+        "and the next key is not the editor's either"
+    );
+    assert!(!press("ArrowRight"));
+    assert_eq!(ed.handle.selection(), None, "no caret left to publish");
+}
+
+#[test]
+fn an_editable_editor_keeps_tab_and_the_keyboard() {
+    let ed = Mounted::mount("", Signal::new(false));
+    assert!(press("Tab"));
+    assert_eq!(ed.handle.text(), "\t");
+    assert!(press("a"), "still focused");
+    assert_eq!(ed.handle.text(), "\ta");
+}

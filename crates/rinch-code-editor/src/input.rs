@@ -145,7 +145,15 @@ pub(crate) fn handle_key(ctx: &InputCtx, ev: &KeyEventData) -> bool {
         apply(&mut m, &ctx.grid, ev, page_lines)
     };
     match outcome {
-        None => false,
+        None => {
+            if passes_focus_on(ctx, ev) {
+                // rinch moves its focus ring on this Tab, but the interceptor
+                // runs first and would keep delivering keys here; let go, so
+                // Enter on the next control reaches that control.
+                focus::release(ctx);
+            }
+            false
+        }
         Some(changed) => {
             if changed {
                 ctx.bump();
@@ -155,6 +163,17 @@ pub(crate) fn handle_key(ctx: &InputCtx, ev: &KeyEventData) -> bool {
             true
         }
     }
+}
+
+/// Whether `ev` is a read-only editor's unclaimed Tab or Shift+Tab press —
+/// the one key that moves focus to the runtime's next Tab stop.
+fn passes_focus_on(ctx: &InputCtx, ev: &KeyEventData) -> bool {
+    ev.kind != KeyEventKind::Up
+        && ev.key == "Tab"
+        && !ev.ctrl
+        && !ev.alt
+        && !ev.meta
+        && ctx.model.borrow().is_read_only()
 }
 
 /// Map one key event to a model operation. `None` means the editor does not
@@ -247,7 +266,8 @@ fn apply(m: &mut EditorModel, grid: &Grid, ev: &KeyEventData, page_lines: usize)
         "Delete" => Some(m.delete_forward().is_some()),
         "Enter" => Some(m.insert("\n").is_some()),
         // Read-only, Tab has nothing to insert, so it is left to the runtime
-        // rather than trapped here: a keyboard user can still Tab out.
+        // rather than trapped here: a keyboard user can still Tab out
+        // (`handle_key` gives up the keyboard as it goes).
         "Tab" if m.is_read_only() => None,
         "Tab" => Some(m.insert("\t").is_some()),
         // rinch's desktop dispatch names the spacebar "Space" (the web backend

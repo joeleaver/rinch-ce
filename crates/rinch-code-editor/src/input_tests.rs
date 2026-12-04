@@ -83,6 +83,7 @@ fn a_read_only_editor_claims_every_edit_key_and_changes_nothing() {
     m.undo();
     assert_eq!(m.buffer().text(), "abc");
     m.set_read_only(true);
+    crate::clipboard::forget_copy();
     for (key, ctrl, shift) in [
         ("c", false, false),
         ("Space", false, false),
