@@ -111,7 +111,7 @@ fn each_document_keeps_its_selection() {
 #[test]
 fn each_document_keeps_its_scroll_and_gets_it_back_once_laid_out() {
     let a = EditorDocument::new(&lines(100), "");
-    let b = EditorDocument::new("bravo", "");
+    let b = EditorDocument::new(&lines(100), "");
     let ed = showing(&a);
     let scroll_top = ed.handle.scroll_top_signal().expect("mounted");
     scroll_top.set(600.0);
@@ -119,14 +119,36 @@ fn each_document_keeps_its_scroll_and_gets_it_back_once_laid_out() {
     ed.handle.set_document(&b);
     assert_eq!(a.saved_scroll_top(), Some(600.0), "a was left at 600");
     // The mock has no layout, so b's restore to the top waits for one.
-    assert!(ed.handle.reveal_pending());
+    assert_eq!(ed.handle.pending_restore(), Some((0.0, 0.0)));
 
     ed.handle.set_document(&a);
-    assert_eq!(b.saved_scroll_top(), Some(600.0), "b was never moved");
-    assert!(
-        ed.handle.reveal_pending(),
+    assert_eq!(
+        b.saved_scroll_top(),
+        Some(0.0),
+        "b was never moved off the top, though the viewport still showed a's 600"
+    );
+    assert_eq!(
+        ed.handle.pending_restore(),
+        Some((600.0, 0.0)),
         "a's 600 is put back once laid out"
     );
+}
+
+#[test]
+fn a_restore_still_waiting_for_a_layout_is_what_a_document_is_left_at() {
+    // A hidden editor never lays out, so a restore can wait through several
+    // switches; each document keeps the view it is meant to have, never the
+    // offset the viewport happens to hold.
+    let a = EditorDocument::new(&lines(100), "");
+    let b = EditorDocument::new(&lines(100), "");
+    let c = EditorDocument::new(&lines(100), "");
+    let ed = showing(&a);
+    ed.handle.scroll_top_signal().expect("mounted").set(600.0);
+    ed.handle.set_document(&b);
+    ed.handle.set_document(&a);
+    ed.handle.set_document(&c);
+    assert_eq!(a.saved_scroll_top(), Some(600.0));
+    assert_eq!(b.saved_scroll_top(), Some(0.0));
 }
 
 #[test]
@@ -229,10 +251,51 @@ fn a_document_remembers_its_scroll_across_a_remount() {
     drop(ed);
     assert_eq!(a.saved_scroll_top(), Some(400.0));
     let ed = showing(&a);
-    assert!(
-        ed.handle.reveal_pending(),
+    assert_eq!(
+        ed.handle.pending_restore(),
+        Some((400.0, 0.0)),
         "put back once the new editor lays out"
     );
+    // Unmounted again before it ever laid out: still 400, not the 0 the new
+    // viewport held.
+    drop(ed);
+    assert_eq!(a.saved_scroll_top(), Some(400.0));
+}
+
+#[test]
+fn typing_after_a_remount_is_a_new_undo_step() {
+    let a = EditorDocument::new("", "");
+    let ed = showing(&a);
+    assert!(press("a"));
+    drop(ed);
+    let ed = showing(&a);
+    assert!(press("b"));
+    assert!(press_ctrl("z"));
+    assert_eq!(a.text(), "a");
+}
+
+#[test]
+fn a_switched_in_document_takes_the_editors_theme() {
+    use crate::EditorTheme;
+    let a = EditorDocument::new("alpha", "");
+    // Made with the default (dark) tokens.
+    let b = EditorDocument::new("bravo", "");
+    let ed = Mounted::mount_props(CodeEditor {
+        document: Some(a.clone()),
+        theme: Signal::new(EditorTheme::light()),
+        handle: Some(EditorHandle::new()),
+        ..Default::default()
+    });
+    let tokens = crate::theme::light_tokens();
+    let light = tokens.color(tokens.resolve("keyword").foreground());
+    assert!(light.is_some());
+    assert_ne!(
+        b.token_colour("keyword"),
+        light,
+        "the test needs themes that differ"
+    );
+    ed.handle.set_document(&b);
+    assert_eq!(b.token_colour("keyword"), light);
 }
 
 #[test]
@@ -267,6 +330,26 @@ fn a_collaborative_editor_cannot_switch_documents() {
     let collab = CollaborativeHandle::new();
     let _ed = Mounted::mount_with("", Signal::new(false), collab.editor());
     collab.set_document(&EditorDocument::new("", ""));
+}
+
+#[test]
+fn a_collaborative_editors_recording_stops_with_it() {
+    let a = EditorDocument::new("", "");
+    let collab = CollaborativeHandle::new();
+    let ed = Mounted::mount_props(CodeEditor {
+        document: Some(a.clone()),
+        handle: Some(collab.editor()),
+        ..Default::default()
+    });
+    assert!(press("x"));
+    assert_eq!(collab.editor().has_local_changes(), Some(true));
+    drop(ed);
+
+    // Shown next by an ordinary editor, nothing collects local changes, so
+    // none may pile up.
+    let ed = showing(&a);
+    assert!(press("y"));
+    assert_eq!(ed.handle.has_local_changes(), Some(false));
 }
 
 #[test]

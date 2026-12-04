@@ -169,10 +169,26 @@ impl Revealer {
         }
     }
 
-    /// Stop for good, on unmount.
+    /// Stop for good, on unmount. A parked request is kept, never to run, so
+    /// that [`pending_offsets`](Self::pending_offsets) still says where the
+    /// document was meant to be when it is given back — unmount cleanups run
+    /// in no order the document's could rely on.
     pub(crate) fn stop(&self) {
         self.dead.set(true);
-        self.cancel();
+        if let Some(h) = self.timer.borrow_mut().take() {
+            clear_timeout(h);
+        }
+    }
+
+    /// The offsets a parked [`restore`](Self::restore) will scroll to, if
+    /// that is what is parked. Until it runs, these — not the live scroll —
+    /// are where the document is meant to be: the viewport has not been put
+    /// there yet.
+    pub(crate) fn pending_offsets(&self) -> Option<(f64, f64)> {
+        match self.pending.get() {
+            Some(Target::Offsets { top, left }) => Some((top, left)),
+            _ => None,
+        }
     }
 
     /// Whether a request is parked, waiting for a layout.

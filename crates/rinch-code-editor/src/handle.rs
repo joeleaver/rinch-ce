@@ -149,6 +149,12 @@ impl EditorHandle {
     /// reveal still waiting for the first layout is dropped, since both were
     /// about the other document.
     ///
+    /// Call it from an event handler or a timer — a tab's `onclick` — not
+    /// from an effect: it writes the editor's signals, and a signal written
+    /// inside an effect panics. A tab bar driven by a "selected tab" signal
+    /// switches in the handler that sets the signal, not in an effect that
+    /// watches it.
+    ///
     /// # Panics
     ///
     /// If `document` is shown by another editor (a document is shown by one
@@ -275,6 +281,12 @@ impl EditorHandle {
     #[cfg(test)]
     pub(crate) fn reveal_pending(&self) -> bool {
         self.snapshot().is_some_and(|a| a.revealer.is_pending())
+    }
+
+    /// The offsets a parked restore will scroll to, if one is parked.
+    #[cfg(test)]
+    pub(crate) fn pending_restore(&self) -> Option<(f64, f64)> {
+        self.snapshot().and_then(|a| a.revealer.pending_offsets())
     }
 
     /// Whether the attached editor's model holds local changes not yet taken.

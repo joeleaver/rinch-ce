@@ -159,6 +159,16 @@ impl EditorDocument {
         self.with_model(EditorModel::can_redo)
     }
 
+    /// The colour its highlighter gives `scope`, for a test to see which
+    /// theme it carries.
+    #[cfg(test)]
+    pub(crate) fn token_colour(&self, scope: &str) -> Option<rinch_code_editor_model::Rgba> {
+        self.with_model(|m| {
+            let theme = m.theme();
+            theme.color(theme.resolve(scope).foreground())
+        })
+    }
+
     /// The scroll offset it was left at, while parked.
     #[cfg(test)]
     pub(crate) fn saved_scroll_top(&self) -> Option<f64> {
@@ -273,6 +283,11 @@ impl Showing {
         next.assert_parked();
         let ctx = &self.ctx;
 
+        // Where the outgoing document is left — read before the revealer is
+        // cancelled, because a restore still parked there is where it is
+        // meant to be.
+        let leaving = self.view_now();
+
         // What belonged to the view of the outgoing document.
         self.epoch.set(self.epoch.get().wrapping_add(1));
         self.revealer.cancel();
@@ -281,7 +296,6 @@ impl Showing {
         }
         *ctx.gesture.borrow_mut() = None;
         *ctx.clicks.borrow_mut() = ClickCounter::new();
-        let leaving = self.view_now();
 
         // Move the contents: incoming into the cell, outgoing back into its
         // document.
@@ -306,19 +320,33 @@ impl Showing {
 
     /// On unmount: give the shown document its contents back, so it can be
     /// shown again — here after a remount, or by another editor.
+    ///
+    /// Typing after it is shown again starts a new undo step, as after a
+    /// switch. A collaborative editor's recording of local changes stops with
+    /// it: nothing collects them once the handle is gone, and an editor that
+    /// shows the document next attaches its own.
     pub(crate) fn unmount(&self) {
         let view = self.view_now();
-        let model = std::mem::replace(&mut *self.ctx.model.borrow_mut(), placeholder());
+        let mut model = std::mem::replace(&mut *self.ctx.model.borrow_mut(), placeholder());
+        model.push_undo_stop();
+        model.record_local_changes(false);
         self.current.borrow().park(model, view);
     }
 
+    /// Where the shown document is now. A restore still parked in the
+    /// revealer wins over the live scroll: until a layout lets it run, the
+    /// viewport still holds the previous document's offset (or none at all).
     fn view_now(&self) -> SavedView {
         let ctx = &self.ctx;
-        untracked(|| SavedView {
-            scroll_top: ctx.scroll_top.get(),
-            scroll_left: ctx.view.scroll_left(),
-            stop_after: ctx.stop_after.get(),
-        })
+        let (scroll_top, scroll_left) = self
+            .revealer
+            .pending_offsets()
+            .unwrap_or_else(|| (untracked(|| ctx.scroll_top.get()), ctx.view.scroll_left()));
+        SavedView {
+            scroll_top,
+            scroll_left,
+            stop_after: untracked(|| ctx.stop_after.get()),
+        }
     }
 
     /// Whether the viewport is scrolled away from the origin on either axis.
