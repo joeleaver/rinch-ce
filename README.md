@@ -27,10 +27,8 @@ cd rinch-ce
 cargo build --release
 ```
 
-That is the whole of it. `rinch` is not on crates.io, so it comes from git —
-tracking `main`, since this editor is developed alongside it — as do the forked
-`wgpu`/`winit` that rinch's desktop backend needs and the forked tree-sitter
-grammars. Cargo fetches all of them.
+That is the whole of it. `rinch` is not on crates.io, so it comes from git, pinned
+by rev, as do the forked tree-sitter grammars. Cargo fetches all of them.
 
 **Build in release.** Debug builds are usable but slow enough to change how the
 editor feels, and the test suite runs in seconds under `--release` versus
@@ -38,27 +36,34 @@ minutes without it.
 
 ### Using it in your own application
 
-Add the editor and rinch from the same source it tracks:
+Add the editor, and rinch at **the same rev** this repository pins (the
+`rinch` entry in the root `Cargo.toml`):
 
 ```toml
 [dependencies]
-rinch-code-editor = { git = "https://github.com/joeleaver/rinch-ce" }
-rinch = { git = "https://github.com/joeleaver/rinch", branch = "main", features = ["desktop"] }
+rinch-code-editor = { git = "https://github.com/joeleaver/rinch-ce", rev = "<a rinch-ce commit>", features = ["lang-rust"] }
+rinch = { git = "https://github.com/joeleaver/rinch", rev = "<the rinch rev rinch-ce pins>", features = ["desktop"] }
 ```
 
 Your application and this crate **must resolve to the same `rinch`** — same
 source, same commit — or Cargo treats them as two different crates and a
-`rinch::Signal` from one is not the same type as from the other. Matching
-`branch = "main"` is what makes Cargo unify them into one. If you see
+`rinch::Signal` from one is not the same type as from the other. Naming the
+same rev is what makes Cargo unify them into one. Copy the **full 40-character
+hash** exactly: Cargo compares the rev as written, so an abbreviated hash of the
+same commit is still a second source. A `branch` and a `rev` of the
+same repository are two sources, and Cargo refuses a `[patch]` that would point
+one at the other. So when you bump rinch, move to a rinch-ce commit that pins
+the rinch rev you bump to (or send the bump here first). If you see
 mismatched-type errors, run `cargo tree -d rinch`. See
 [`crates/rinch-code-editor/README.md`](crates/rinch-code-editor/README.md) for
 the full explanation of why rinch is a peer dependency.
 
-A desktop application additionally needs rinch's `[patch.crates-io]` block for
-its forked `wgpu`/`winit`, because a `[patch]` only takes effect from the
-top-level workspace. Copy the block from this repo's `Cargo.toml`. A library
-that leaves rinch on `default-features = false` needs none of it — the forks sit
-behind rinch's `desktop`/`gpu` features.
+rinch needs no `[patch]` of its own (its winit and vello forks are ordinary
+dependencies, pinned by rev). An application that compiles a grammar for the web
+(`wasm32-unknown-unknown`) does need this repository's `[patch.crates-io]` block
+for the forked tree-sitter grammars, because a `[patch]` only takes effect from
+the top-level workspace, plus a clang that can target `wasm32`. Copy the block
+from the root `Cargo.toml`. A desktop build needs none of it.
 
 ### Building against a local rinch checkout
 

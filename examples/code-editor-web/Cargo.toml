@@ -7,27 +7,25 @@ publish = false
 description = "Browser host for the code-editor component: the same CodeEditor the desktop demo mounts, projected onto the DOM by rinch-web"
 
 # Excluded from the rinch-ce workspace (see the root manifest). A web demo needs
-# its own Cargo.lock and its own patch table: it must NOT inherit the desktop
-# wgpu/winit forks, and it DOES need the tree-sitter ones, because grammars are
-# the only dependency here that compiles C.
+# its own Cargo.lock, profiles and patch table: it needs the tree-sitter grammar
+# forks, because grammars are the only dependency here that compiles C.
 [dependencies]
 # rinch with no backend, plus the browser-native DOM backend. The mirror image of
 # the desktop demo, which names `desktop` instead — the editor library itself
 # names neither. `components`/`theme` are what rinch-web's `mount` wants.
 #
-# Same source as the workspace root — `main` — repeated because this example is
-# outside the workspace and carries its own lockfile. Keep the two in step; a
-# mismatch means two different rinch instances and the type-identity failure the
-# editor crate's README warns about. Since both track a branch, that also means
-# `cargo update` here and at the root should happen together.
-rinch = { git = "https://github.com/joeleaver/rinch", branch = "main", default-features = false, features = [
+# The same rev as the workspace root, repeated because this example is outside
+# the workspace and carries its own lockfile. Keep the two in step; a mismatch
+# means two different rinch instances and the type-identity failure the editor
+# crate's README warns about.
+rinch = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e", default-features = false, features = [
     "components",
     "theme",
 ] }
-rinch-core = { git = "https://github.com/joeleaver/rinch", branch = "main", features = [
+rinch-core = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e", features = [
     "theme",
 ] }
-rinch-web = { git = "https://github.com/joeleaver/rinch", branch = "main" }
+rinch-web = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e" }
 
 # The component under test, with the Rust grammar compiled in — the same feature
 # the desktop demo picks, so the two demos are comparable line for line.
@@ -47,10 +45,6 @@ log = "0.4"
 # with the root manifest by hand — the two tables cannot share a definition
 # because this package is deliberately outside that workspace. These retire as
 # the upstream PRs merge.
-#
-# The desktop wgpu/winit forks are deliberately ABSENT: nothing here links a
-# renderer, and patching them in would drag the desktop backend into a wasm
-# build.
 #
 # Every build prints "patch ... was not used in the crate graph" for the seven
 # grammars `lang-rust` does not pull in. That warning is EXPECTED and is the
