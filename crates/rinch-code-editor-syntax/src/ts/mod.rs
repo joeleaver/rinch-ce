@@ -217,7 +217,7 @@ impl Highlighter for TreeSitterHighlighter {
         self.tree = rope_input::parse(&mut self.parser, buffer, None);
         if let Some(injected) = self.injected.as_mut() {
             // Not incremental: a reset is a new document.
-            injected.reparse(buffer, None);
+            injected.clear();
             injected.reparse(buffer, self.tree.as_ref());
         }
     }

@@ -59,7 +59,10 @@ pub(super) struct InjectedLayer {
     ranges: Vec<tree_sitter::Range>,
     /// `capture_metadata[i]` is the resolved style of `query`'s capture `i`.
     capture_metadata: Vec<TokenMetadata>,
+    /// Runs `query` over `tree`.
     cursor: QueryCursor,
+    /// Runs `pieces_query` over the host's tree.
+    pieces_cursor: QueryCursor,
 }
 
 impl InjectedLayer {
@@ -94,6 +97,7 @@ impl InjectedLayer {
             ranges: Vec::new(),
             capture_metadata,
             cursor: QueryCursor::new(),
+            pieces_cursor: QueryCursor::new(),
         })
     }
 
@@ -104,13 +108,19 @@ impl InjectedLayer {
         }
     }
 
+    /// Drop the tree and the pieces, so the next [`reparse`](Self::reparse)
+    /// parses from scratch.
+    pub(super) fn clear(&mut self) {
+        self.tree = None;
+        self.ranges.clear();
+    }
+
     /// Bring the tree up to date with `host`, the host's tree of `buffer`:
     /// recompute the pieces and reparse, reusing the edited tree if there is
     /// one. `None` drops the tree (the host has none).
     pub(super) fn reparse(&mut self, buffer: &Buffer, host: Option<&Tree>) {
         let Some(host) = host else {
-            self.tree = None;
-            self.ranges.clear();
+            self.clear();
             return;
         };
         self.collect_ranges(buffer, host);
@@ -179,9 +189,10 @@ impl InjectedLayer {
     /// nothing to parse.
     fn collect_ranges(&mut self, buffer: &Buffer, host: &Tree) {
         self.ranges.clear();
-        let mut cursor = QueryCursor::new();
         let provider = rope_input::RopeProvider(buffer.rope());
-        let mut matches = cursor.matches(&self.pieces_query, host.root_node(), provider);
+        let mut matches =
+            self.pieces_cursor
+                .matches(&self.pieces_query, host.root_node(), provider);
         while let Some(m) = matches.next() {
             for capture in m.captures() {
                 let range = capture.node.range();
