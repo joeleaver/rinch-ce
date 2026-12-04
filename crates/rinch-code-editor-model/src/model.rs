@@ -68,6 +68,9 @@ pub struct EditorModel {
     /// standalone editor does not accumulate a list nobody drains.
     local_changes: Vec<Change>,
     recording: bool,
+    /// Whether the *user's* edits are refused. See
+    /// [`set_read_only`](Self::set_read_only).
+    read_only: bool,
 }
 
 impl EditorModel {
@@ -94,6 +97,7 @@ impl EditorModel {
             coalesce: CoalesceKind::None,
             local_changes: Vec::new(),
             recording: false,
+            read_only: false,
         }
     }
 
@@ -131,6 +135,11 @@ impl EditorModel {
         self.history.can_redo()
     }
 
+    /// Whether the user's edits are currently refused.
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
     pub fn theme(&self) -> &Theme {
         self.highlighter.theme()
     }
@@ -163,13 +172,42 @@ impl EditorModel {
         self.set_selections(Selections::single(Selection::cursor(offset)));
     }
 
+    // ---- read-only --------------------------------------------------------
+
+    /// Refuse (or accept again) every edit the *user* can make: typing,
+    /// [`insert`](Self::insert), [`backspace`](Self::backspace),
+    /// [`delete_forward`](Self::delete_forward), [`cut`](Self::cut),
+    /// [`paste`](Self::paste), [`undo`](Self::undo) and [`redo`](Self::redo)
+    /// all return `None` and change nothing while it is on. Off by default.
+    ///
+    /// What stays: everything that reads or moves without changing the text —
+    /// caret motion, selection, [`clipboard_payload`](Self::clipboard_payload)
+    /// (copy), tokens. And [`apply_remote`](Self::apply_remote) stays too, on
+    /// purpose: read-only describes what the person at *this* editor may do,
+    /// while a remote edit is the embedder's, replaying a document that moved
+    /// elsewhere. A history view whose file is read-only still has to show a
+    /// collaborator's change to it, and refusing it here would split the
+    /// replica from the shared document.
+    ///
+    /// Undo and redo are refused rather than allowed, because they change the
+    /// text exactly as typing does. The history itself is kept, so switching
+    /// read-only off again gives the same undo stack back — unless a remote
+    /// edit landed in between, since replaying one clears the history either
+    /// way (see [`apply_remote`](Self::apply_remote)).
+    ///
+    /// Switching either way closes the open undo group, as a caret move does.
+    pub fn set_read_only(&mut self, on: bool) {
+        self.read_only = on;
+        self.coalesce = CoalesceKind::None;
+    }
+
     // ---- edits ------------------------------------------------------------
 
     /// Insert `text` at every cursor, replacing any non-empty selection. A single
     /// non-newline character extends the current typing run so a word undoes at
     /// once; anything longer (a paste) or a newline is its own undo step.
     pub fn insert(&mut self, text: &str) -> Option<EditSummary> {
-        if text.is_empty() {
+        if self.read_only || text.is_empty() {
             return None;
         }
         let is_typing = is_single_grapheme_typing(text);
@@ -192,6 +230,9 @@ impl EditorModel {
     /// Stepping by grapheme means a `\r\n` or a base-plus-combining-mark is
     /// removed as the one character the user sees, not as a fragment of it.
     pub fn backspace(&mut self) -> Option<EditSummary> {
+        if self.read_only {
+            return None;
+        }
         let coalesce = self.coalesce == CoalesceKind::Deleting;
         let summary = self.apply_cursor_edits(EditKind::Delete, coalesce, |sel, buffer| {
             if !sel.is_empty() {
@@ -208,6 +249,9 @@ impl EditorModel {
     /// Delete the selection at each cursor, or — when the cursor is empty — the
     /// grapheme after it. Consecutive forward-deletes coalesce.
     pub fn delete_forward(&mut self) -> Option<EditSummary> {
+        if self.read_only {
+            return None;
+        }
         let coalesce = self.coalesce == CoalesceKind::Deleting;
         let summary = self.apply_cursor_edits(EditKind::Delete, coalesce, |sel, buffer| {
             if !sel.is_empty() {
@@ -238,6 +282,9 @@ impl EditorModel {
     /// Revert one undo group, restoring both the text and the selections that
     /// were active before it.
     pub fn undo(&mut self) -> Option<EditSummary> {
+        if self.read_only {
+            return None;
+        }
         let (selections, applied) = self.history.undo(&mut self.buffer)?;
         self.record_all(&applied);
         Some(self.after_history(selections, EditKind::Undo))
@@ -245,6 +292,9 @@ impl EditorModel {
 
     /// Re-apply one undo group.
     pub fn redo(&mut self) -> Option<EditSummary> {
+        if self.read_only {
+            return None;
+        }
         let (selections, applied) = self.history.redo(&mut self.buffer)?;
         self.record_all(&applied);
         Some(self.after_history(selections, EditKind::Redo))

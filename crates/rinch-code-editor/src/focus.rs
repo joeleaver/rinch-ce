@@ -125,26 +125,35 @@ pub(crate) fn focus(id: EditorId) {
     // would find this `RefCell` still borrowed — and one of the subscribers is
     // an editor's own render.
     for (other, ctx) in snapshot() {
-        let wanted = other == id;
-        if ctx.focused.get() == wanted {
-            continue;
-        }
-        if !wanted {
-            // Losing focus ends any drag this editor still thinks it is in.
-            // rinch's active drag is a single global slot that `Drag::start`
-            // overwrites *without* firing the previous drag's `on_end` or
-            // `on_cancel`, so a press in a sibling editor silently orphans this
-            // one's gesture — and its auto-scroll timer polls the same global
-            // `is_active()`, which the sibling's brand-new drag has just made
-            // true again. Left alone, this editor would keep scrolling itself
-            // while somebody selects text in the other pane.
-            if let Some(scroller) = ctx.scroller.borrow_mut().take() {
-                scroller.stop();
+        if other == id {
+            if !ctx.focused.get() {
+                ctx.focused.set(true);
+                ctx.notify();
             }
+        } else {
+            release(&ctx);
         }
-        ctx.focused.set(wanted);
-        ctx.notify();
     }
+}
+
+/// Take the keyboard from one editor, if it has it.
+///
+/// Losing focus also ends any drag this editor still thinks it is in. rinch's
+/// active drag is a single global slot that `Drag::start` overwrites *without*
+/// firing the previous drag's `on_end` or `on_cancel`, so a press in a sibling
+/// editor silently orphans this one's gesture — and its auto-scroll timer polls
+/// the same global `is_active()`, which the sibling's brand-new drag has just
+/// made true again. Left alone, this editor would keep scrolling itself while
+/// somebody selects text in the other pane.
+pub(crate) fn release(ctx: &InputCtx) {
+    if !ctx.focused.get() {
+        return;
+    }
+    if let Some(scroller) = ctx.scroller.borrow_mut().take() {
+        scroller.stop();
+    }
+    ctx.focused.set(false);
+    ctx.notify();
 }
 
 /// Take the keyboard away from every editor.
@@ -156,10 +165,7 @@ pub(crate) fn focus(id: EditorId) {
 /// session, withdraws it from everyone else's screen too.
 pub fn blur_all() {
     for (_, ctx) in snapshot() {
-        if ctx.focused.get() {
-            ctx.focused.set(false);
-            ctx.notify();
-        }
+        release(&ctx);
     }
 }
 
@@ -184,6 +190,13 @@ fn dispatch(ev: &KeyEventData) -> bool {
 /// editor.
 fn snapshot() -> Vec<(EditorId, InputCtx)> {
     EDITORS.with_borrow(|editors| editors.clone())
+}
+
+/// The most recently registered editor, for tests that mount a whole
+/// component and need to give it the keyboard the way a click would.
+#[cfg(test)]
+pub(crate) fn newest() -> Option<EditorId> {
+    snapshot().last().map(|(id, _)| *id)
 }
 
 #[cfg(test)]

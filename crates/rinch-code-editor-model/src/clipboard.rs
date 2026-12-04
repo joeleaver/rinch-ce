@@ -131,8 +131,12 @@ impl EditorModel {
     /// into the earlier one's landing spot, which is Monaco's loser-cursor
     /// resolution by construction. Returns `None` when nothing gets deleted
     /// (an empty cursor in an empty document); the payload is still valid to
-    /// copy in that case, as in Monaco.
+    /// copy in that case, as in Monaco. Also `None`, deleting nothing, while
+    /// the model is [read-only](EditorModel::set_read_only).
     pub fn cut(&mut self) -> Option<EditSummary> {
+        if self.is_read_only() {
+            return None;
+        }
         let before = self.selections().clone();
         let buffer = self.buffer();
         let last_line = buffer.len_lines() - 1;
@@ -229,7 +233,7 @@ impl EditorModel {
         paste_on_new_line: bool,
         multicursor_text: Option<&[String]>,
     ) -> Option<EditSummary> {
-        if text.is_empty() {
+        if self.is_read_only() || text.is_empty() {
             return None;
         }
         let before = self.selections().clone();

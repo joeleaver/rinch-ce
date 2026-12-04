@@ -49,6 +49,8 @@
 //!   editor's own for publication, and `on_change` tells it when to. The
 //!   collaboration crate is not a dependency of this one and never will be —
 //!   the application is the only place that names both. See [`mod@handle`].
+//! - **Read-only.** The `read_only` prop keeps viewing, selecting and copying
+//!   and refuses every edit, switchable without a remount. See [`CodeEditor`].
 //!
 //! # More than one editor
 //!
@@ -86,9 +88,13 @@ mod scroll;
 mod styles;
 mod view_state;
 
+#[cfg(test)]
+mod component_tests;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use rinch::core::Effect;
 use rinch::prelude::*;
 use rinch_code_editor_model::{EditorModel, Grid};
 
@@ -147,6 +153,20 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// prop name must keep its `on_` prefix: rinch treats other closure-valued
 /// props as making the whole component reactive, which would rebuild its
 /// subtree on every keystroke.
+///
+/// `read_only` keeps the whole view — highlighting, scrolling, the caret,
+/// keyboard and mouse selection, copy — and refuses every edit the user can
+/// make: typing, Enter, Backspace, Delete, Tab, cut, paste, undo and redo.
+/// Edits replayed through [`EditorHandle::apply_remote`] still land, because
+/// they are the embedder's, not the user's (see
+/// [`EditorModel::set_read_only`]). It is a [`Signal`] for the same reason as
+/// `peers`: flipping a pane between viewing and editing is a write to it, with
+/// no remount, and the undo history survives the round trip (unless a remote
+/// edit lands meanwhile: replaying one clears the history, read-only or not).
+/// Tab is not claimed while read-only: it moves focus on, and the editor
+/// gives up the keyboard as it does, so the next control gets the keys. The editor
+/// says so to assistive technology with `aria-readonly`. Leaving it out gives
+/// an editable editor.
 #[component]
 pub fn CodeEditor(
     text: String,
@@ -154,6 +174,7 @@ pub fn CodeEditor(
     peers: Signal<Vec<RemotePresence>>,
     on_change: Callback,
     handle: Option<EditorHandle>,
+    read_only: Signal<bool>,
 ) -> NodeHandle {
     // This editor's identity among all the mounted ones, taken before the input
     // context that carries it. See [`mod@focus`] for what it is for.
@@ -171,6 +192,19 @@ pub fn CodeEditor(
     // The one owner of the document. `RefCell` because the keyboard interceptor
     // and the render effects both reach it; `Rc` because they outlive this call.
     let model = Rc::new(RefCell::new(EditorModel::from_text(&text, highlighter)));
+
+    // Keep the model's read-only flag on the prop. The model is where the
+    // refusal lives, so every edit path — keyboard, clipboard, history — is
+    // covered by one check rather than one per key binding. This effect writes
+    // no signal, only the model, so it is safe to run from wherever the
+    // embedder flips `read_only`; it runs once now for the initial value.
+    Effect::new({
+        let model = model.clone();
+        move || {
+            let on = read_only.get();
+            model.borrow_mut().set_read_only(on);
+        }
+    });
 
     // The grid's cell width is a placeholder (1.0): visual columns are counted in
     // cells, independent of pixels, and the overlays multiply the measured cell
@@ -486,6 +520,9 @@ pub fn CodeEditor(
     rsx! {
         div {
             style: EDITOR_STYLE,
+            role: "textbox",
+            "aria-multiline": "true",
+            "aria-readonly": { move || if read_only.get() { "true" } else { "false" } },
             // Focus-only fallback: reached when a press misses the layer stack —
             // the gutter, or below a document shorter than the viewport. (The
             // layer-stack handler shadows this one over the text; see above.)
