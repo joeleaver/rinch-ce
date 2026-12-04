@@ -106,7 +106,6 @@ pub(crate) fn paste(m: &mut EditorModel) -> Option<EditSummary> {
     }
 }
 
-/// Whether a copy (or a cut) has been made on this thread since it started.
 /// Empty this thread's copy slot, so a test's `has_copied` reflects only what
 /// that test did.
 #[cfg(test)]
@@ -114,6 +113,8 @@ pub(crate) fn forget_copy() {
     LAST_COPY.with_borrow_mut(|slot| *slot = None);
 }
 
+/// Whether a copy (or a cut) has been made on this thread since it started,
+/// or since the last [`forget_copy`].
 #[cfg(test)]
 pub(crate) fn has_copied() -> bool {
     LAST_COPY.with_borrow(|slot| slot.is_some())
