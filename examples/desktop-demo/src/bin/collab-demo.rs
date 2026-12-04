@@ -263,7 +263,7 @@ fn peer(doc: CollabDoc, name: &str, color: &str) -> Peer {
     Peer {
         doc,
         session: SyncSession::new(),
-        editor: EditorHandle::new(),
+        editor: EditorHandle::collaborative(),
         others: Signal::new(Vec::new()),
     }
 }

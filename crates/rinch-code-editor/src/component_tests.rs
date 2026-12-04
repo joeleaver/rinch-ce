@@ -10,7 +10,8 @@ use rinch::core::{
 use rinch_core::dom::mock::MockDomDocument;
 use rinch_core::dom::traits::{DomDocument, DomTree};
 
-use crate::{CodeEditor, EditorHandle, focus};
+use crate::styles::STOP_RENDERING_LINE_AFTER;
+use crate::{CodeEditor, EditorHandle, Selection, blur_all, focus};
 
 /// A mounted editor and what a test reaches it through.
 struct Mounted {
@@ -23,10 +24,13 @@ struct Mounted {
 
 impl Mounted {
     fn mount(text: &str, read_only: Signal<bool>) -> Self {
+        Self::mount_with(text, read_only, EditorHandle::new())
+    }
+
+    fn mount_with(text: &str, read_only: Signal<bool>, handle: EditorHandle) -> Self {
         let doc = Rc::new(RefCell::new(MockDomDocument::new()));
         let body = doc.borrow().body();
         let mut scope = RenderScope::new(doc.clone() as Rc<RefCell<dyn DomDocument>>, body);
-        let handle = EditorHandle::new();
         let root = CodeEditor {
             text: text.to_string(),
             read_only,
@@ -60,6 +64,10 @@ impl Drop for Mounted {
 
 fn press(key: &str) -> bool {
     dispatch_keyboard_event(&KeyEventData::new(key, key))
+}
+
+fn press_shift(key: &str) -> bool {
+    dispatch_keyboard_event(&KeyEventData::new(key, key).with_modifiers(false, true, false, false))
 }
 
 fn press_ctrl(key: &str) -> bool {
@@ -124,4 +132,130 @@ fn an_editable_editor_keeps_tab_and_the_keyboard() {
     assert_eq!(ed.handle.text(), "\t");
     assert!(press("a"), "still focused");
     assert_eq!(ed.handle.text(), "\ta");
+}
+
+// ---- the handle -----------------------------------------------------------
+
+fn lines(n: usize) -> String {
+    vec!["line"; n].join("\n")
+}
+
+#[test]
+fn a_plain_handle_records_nothing_for_publication() {
+    let ed = Mounted::mount("", Signal::new(false));
+    assert!(!ed.handle.is_collaborative());
+    assert!(press("a"));
+    assert!(ed.handle.take_local_changes().is_empty());
+}
+
+#[test]
+fn a_collaborative_handle_records_every_local_change() {
+    let ed = Mounted::mount_with("", Signal::new(false), EditorHandle::collaborative());
+    assert!(ed.handle.is_collaborative());
+    assert!(press("a"));
+    assert!(press("b"));
+    assert!(!ed.handle.take_local_changes().is_empty());
+    assert!(ed.handle.take_local_changes().is_empty(), "drained");
+}
+
+#[test]
+fn set_cursor_at_places_one_caret_by_line_and_column() {
+    let ed = Mounted::mount(&lines(100), Signal::new(false));
+    // "line\n" is five chars, so line 60 column 2 is offset 302.
+    ed.handle.set_cursor_at(60, 2);
+    assert_eq!(ed.handle.primary_selection(), Some(Selection::cursor(302)));
+    // Typing lands there: the editor kept the keyboard it already had.
+    assert!(press("X"));
+    assert!(ed.handle.text().contains("\nliXne\n"));
+}
+
+#[test]
+fn set_cursor_at_clamps_the_line_and_the_column() {
+    let ed = Mounted::mount("ab\ncd", Signal::new(false));
+    ed.handle.set_cursor_at(0, 99);
+    assert_eq!(
+        ed.handle.primary_selection(),
+        Some(Selection::cursor(2)),
+        "end of line 0"
+    );
+    ed.handle.set_cursor_at(99, 0);
+    assert_eq!(
+        ed.handle.primary_selection(),
+        Some(Selection::cursor(5)),
+        "end of document"
+    );
+    ed.handle.set_cursor(99);
+    assert_eq!(ed.handle.primary_selection(), Some(Selection::cursor(5)));
+}
+
+#[test]
+fn set_cursor_collapses_a_selection_and_reveals_the_caret() {
+    let ed = Mounted::mount(&lines(100), Signal::new(false));
+    assert!(press_shift("ArrowDown"));
+    ed.handle.set_cursor_at(80, 0);
+    assert_eq!(ed.handle.primary_selection(), Some(Selection::cursor(400)));
+    // The mock document is never laid out, so the reveal waits for a layout.
+    assert!(ed.handle.reveal_pending());
+}
+
+#[test]
+fn a_user_move_cancels_a_reveal_still_waiting_for_layout() {
+    let ed = Mounted::mount(&lines(100), Signal::new(false));
+    ed.handle.reveal_line(80);
+    assert!(ed.handle.reveal_pending());
+    assert!(press("ArrowDown"));
+    assert!(!ed.handle.reveal_pending(), "the user has gone elsewhere");
+}
+
+#[test]
+fn reveal_line_leaves_the_caret_alone() {
+    let ed = Mounted::mount(&lines(100), Signal::new(false));
+    ed.handle.reveal_line(80);
+    assert_eq!(ed.handle.primary_selection(), Some(Selection::cursor(0)));
+}
+
+#[test]
+fn a_caret_past_a_long_lines_rendering_cap_lifts_the_cap() {
+    let long = "a".repeat(STOP_RENDERING_LINE_AFTER + 50);
+    let ed = Mounted::mount(&long, Signal::new(false));
+    assert_eq!(ed.handle.render_cap(), Some(STOP_RENDERING_LINE_AFTER));
+    ed.handle.set_cursor_at(0, 10);
+    assert_eq!(
+        ed.handle.render_cap(),
+        Some(STOP_RENDERING_LINE_AFTER),
+        "short of the cap"
+    );
+    ed.handle.set_cursor_at(0, STOP_RENDERING_LINE_AFTER + 10);
+    assert_eq!(ed.handle.render_cap(), Some(usize::MAX));
+}
+
+#[test]
+fn focus_gives_the_editor_the_keyboard() {
+    let ed = Mounted::mount("", Signal::new(false));
+    blur_all();
+    assert!(!press("a"), "unfocused: the key is not the editor's");
+    assert_eq!(ed.handle.selection(), None);
+    ed.handle.focus();
+    assert!(press("a"));
+    assert_eq!(ed.handle.text(), "a");
+    assert!(ed.handle.selection().is_some());
+}
+
+#[test]
+fn primary_selection_answers_while_unfocused() {
+    let ed = Mounted::mount("abc", Signal::new(false));
+    ed.handle.set_cursor(2);
+    blur_all();
+    assert_eq!(ed.handle.selection(), None, "no caret to publish");
+    assert_eq!(ed.handle.primary_selection(), Some(Selection::cursor(2)));
+}
+
+#[test]
+fn a_detached_handle_ignores_every_control() {
+    let handle = EditorHandle::new();
+    handle.set_cursor_at(3, 3);
+    handle.reveal_line(3);
+    handle.focus();
+    assert_eq!(handle.primary_selection(), None);
+    assert_eq!(handle.text(), "");
 }

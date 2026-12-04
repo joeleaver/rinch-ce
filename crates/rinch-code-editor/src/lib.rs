@@ -44,7 +44,11 @@
 //!   front, the name chip up for a moment after they move. Where the presence
 //!   comes from is not this crate's business: it takes plain
 //!   [`RemotePresence`]es and never mentions a network. See [`mod@presence`].
-//! - **Being** a collaborator. An [`EditorHandle`] passed as the `handle` prop
+//! - **Driving it from outside.** An [`EditorHandle`] passed as the `handle`
+//!   prop lets an embedder put the caret on a line (`set_cursor_at`, centred if
+//!   it was off screen, the way go-to-line does), reveal a line without moving
+//!   the caret, take focus, and read the text. See [`mod@handle`].
+//! - **Being** a collaborator. An [`EditorHandle::collaborative`] handle also
 //!   lets an embedder replay a peer's edits into this document and collect this
 //!   editor's own for publication, and `on_change` tells it when to. The
 //!   collaboration crate is not a dependency of this one and never will be —
@@ -84,6 +88,7 @@ mod input;
 mod mouse;
 mod presence;
 mod render;
+mod reveal;
 mod scroll;
 mod styles;
 mod view_state;
@@ -274,7 +279,7 @@ pub fn CodeEditor(
     // stay a plain callback from input-handler context rather than an effect —
     // see [`mod@scroll`] for that, and for why the horizontal half deliberately
     // keeps no signal of its own.
-    let reveal_and_clamp = scroll::reveal_and_clamp(
+    let reveal_and_clamp: Rc<dyn Fn(bool)> = Rc::new(scroll::reveal_and_clamp(
         view.clone(),
         model.clone(),
         grid,
@@ -282,7 +287,25 @@ pub fn CodeEditor(
         scroll_top,
         stop_after,
         content_w,
+    ));
+
+    // Reveals the embedder asks for through the handle — go-to-line, a jump to
+    // a diagnostic. One that arrives before the first layout is parked and
+    // retried from a timer (see [`mod@reveal`]), so the retries stop on unmount.
+    let revealer = reveal::Revealer::new(
+        view.clone(),
+        Box::new({
+            let view = view.clone();
+            move || view.client_height() as f32
+        }),
+        model.clone(),
+        scroll_top,
+        reveal_and_clamp.clone(),
     );
+    __scope.on_cleanup({
+        let revealer = revealer.clone();
+        move || revealer.stop()
+    });
 
     // The caret blinker: solid through activity, pulsing when idle, hidden
     // unfocused — its tick also reconciles the silent resize clamp. Restarted
@@ -311,10 +334,13 @@ pub fn CodeEditor(
 
     // Everything that runs after a state-changing operation, from the safe
     // input-handler context: reveal the caret and clamp the scroll, then give
-    // the caret a fresh solid half-period.
+    // the caret a fresh solid half-period. The user has moved, so a jump the
+    // embedder asked for before the first layout is no longer wanted.
     let after_op: Rc<dyn Fn(bool)> = Rc::new({
         let blinker = blinker.clone();
+        let revealer = revealer.clone();
         move |minimal| {
+            revealer.cancel();
             reveal_and_clamp(minimal);
             blinker.restart();
         }
@@ -364,12 +390,13 @@ pub fn CodeEditor(
     focus::register(editor_id, input_ctx.clone());
     __scope.on_cleanup(move || focus::deregister(editor_id));
 
-    // If the embedder brought a handle, fill it in: from here it can replay a
-    // collaborator's edits into this document and collect ours for publication.
-    // Holding a handle is also what turns local-change recording on, so an
-    // editor nobody is collaborating through pays nothing for the feature.
+    // If the embedder brought a handle, fill it in: from here it can move the
+    // caret, reveal a line and take focus, and — through a collaborative
+    // handle, which is also what turns local-change recording on — replay a
+    // collaborator's edits and collect ours for publication. An editor nobody
+    // is collaborating through pays nothing for that feature.
     if let Some(handle) = handle {
-        handle.attach(model.clone(), version, focused);
+        handle.attach(input_ctx.clone(), revealer);
         __scope.on_cleanup(move || handle.detach());
     }
     let on_text_mousedown = mouse::text_mousedown(input_ctx);

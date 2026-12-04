@@ -316,7 +316,7 @@ fn app() -> NodeHandle {
         .with(|cell| cell.borrow_mut().take())
         .expect("startup state is placed before `run` and taken exactly once");
 
-    let editor = EditorHandle::new();
+    let editor = EditorHandle::collaborative();
     let peers = Signal::new(Vec::new());
     let connected = Signal::new(true);
 

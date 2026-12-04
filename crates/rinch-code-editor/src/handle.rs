@@ -1,11 +1,13 @@
-//! A handle onto a mounted editor — what a collaborative binding drives.
+//! A handle onto a mounted editor — how an embedder reaches in.
 //!
 //! The editor owns its document. That is the right default: nearly every
-//! embedder wants a text box, not a document to administer. But a collaborative
-//! session needs to reach in — to replay a peer's edits, to collect this
-//! editor's own for publication, and to read where the caret is — and rinch
-//! gives a component no way to hand anything back to its parent (there is no
-//! `ref:` prop, and a component body's return value is a DOM node).
+//! embedder wants a text box, not a document to administer. But an embedder
+//! does need to reach in now and then — to put the caret on the line a
+//! compiler error names, to read the text back, or, for a collaborative
+//! session, to replay a peer's edits and collect this editor's own for
+//! publication — and rinch gives a component no way to hand anything back to
+//! its parent (there is no `ref:` prop, and a component body's return value is
+//! a DOM node).
 //!
 //! So the parent brings the container and the editor fills it in: construct an
 //! [`EditorHandle`], pass it as the `handle` prop, and it is attached by the
@@ -13,6 +15,15 @@
 //! bindings, which take an already-constructed editor object —
 //! `new MonacoBinding(ytext, model, editors, awareness)` in y-monaco — rather
 //! than constructing one.
+//!
+//! # Two kinds of handle
+//!
+//! [`EditorHandle::new`] gives the controls every embedder can use — the
+//! caret, reveals, focus, the text. [`EditorHandle::collaborative`] gives those
+//! too, and also makes the editor record its local changes for
+//! [`take_local_changes`](EditorHandle::take_local_changes). Recording is the
+//! opt-in, not holding a handle: a queue that nobody drains would otherwise
+//! grow with every keystroke of an editor that only wanted go-to-line.
 //!
 //! # The order that is not optional
 //!
@@ -37,8 +48,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rinch::core::Signal;
-use rinch_code_editor_model::{Change, EditorModel, Selection, Splice};
+use rinch_code_editor_model::{Change, Position, Selection, Splice};
+
+use crate::input::InputCtx;
+use crate::reveal::Revealer;
 
 /// A live connection to one mounted [`CodeEditor`](crate::CodeEditor).
 ///
@@ -47,33 +60,63 @@ use rinch_code_editor_model::{Change, EditorModel, Selection, Splice};
 /// mounted, and after it unmounts, every method is a safe no-op — see
 /// [`is_attached`](Self::is_attached).
 ///
-/// Passing a handle is also what puts the editor into collaborative mode: it
-/// starts recording local changes for [`take_local_changes`](Self::take_local_changes).
-/// An editor with no handle records nothing and costs nothing.
+/// Every method that moves something — the caret, the scroll, the keyboard,
+/// the document — writes a signal, and a rinch signal write flushes its
+/// subscribers synchronously. Call them from an event handler or a timer
+/// callback, never from inside a running effect, which a flush would re-enter
+/// and panic.
 #[derive(Clone, Default)]
-pub struct EditorHandle(Rc<RefCell<Option<Attached>>>);
+pub struct EditorHandle {
+    attached: Rc<RefCell<Option<Attached>>>,
+    /// Whether attaching turns on local-change recording.
+    collaborative: bool,
+}
 
+#[derive(Clone)]
 struct Attached {
-    model: Rc<RefCell<EditorModel>>,
-    version: Signal<u64>,
-    focused: Signal<bool>,
+    ctx: InputCtx,
+    revealer: Rc<Revealer>,
 }
 
 impl std::fmt::Debug for EditorHandle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("EditorHandle")
-            .field(&if self.is_attached() {
-                "attached"
-            } else {
-                "detached"
-            })
+        f.debug_struct("EditorHandle")
+            .field(
+                "state",
+                &if self.is_attached() {
+                    "attached"
+                } else {
+                    "detached"
+                },
+            )
+            .field("collaborative", &self.collaborative)
             .finish()
     }
 }
 
 impl EditorHandle {
+    /// A handle for driving the editor from outside: the caret, reveals,
+    /// focus, the text. The editor records nothing for publication; for a
+    /// collaborative session use [`collaborative`](Self::collaborative).
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A handle for a collaborative session: everything [`new`](Self::new)
+    /// gives, and the editor records every local change for
+    /// [`take_local_changes`](Self::take_local_changes) from the moment it
+    /// mounts. Drain them on every pump tick, or they accumulate.
+    pub fn collaborative() -> Self {
+        Self {
+            attached: Rc::default(),
+            collaborative: true,
+        }
+    }
+
+    /// Whether this handle records local changes (it was made with
+    /// [`collaborative`](Self::collaborative)).
+    pub fn is_collaborative(&self) -> bool {
+        self.collaborative
     }
 
     /// Whether the editor this belongs to is currently mounted.
@@ -82,13 +125,94 @@ impl EditorHandle {
     /// has gone away answers every question with "nothing", which is
     /// indistinguishable from an idle editor.
     pub fn is_attached(&self) -> bool {
-        self.0.borrow().is_some()
+        self.attached.borrow().is_some()
     }
 
     /// The document's full text.
     pub fn text(&self) -> String {
-        self.with(|model| model.borrow().text()).unwrap_or_default()
+        self.snapshot()
+            .map(|a| a.ctx.model.borrow().text())
+            .unwrap_or_default()
     }
+
+    // ---- the caret, the scroll, the keyboard ----------------------------
+
+    /// Collapse the selection to one caret at char `offset` (clamped into the
+    /// document) and bring it into view, the way a jump to a diagnostic does:
+    /// its line is centred if it was outside the viewport, and left alone if
+    /// it was already on screen.
+    ///
+    /// This is a local caret move like any other: the caret's blink restarts
+    /// and `on_change` fires, so a collaborative embedder republishes it. It
+    /// does not take the keyboard — call [`focus`](Self::focus) as well when
+    /// the user should be able to type there straight away, as Monaco's
+    /// `setPosition` leaves focus to `editor.focus()`.
+    ///
+    /// Safe straight after mounting: a reveal asked for before the editor has
+    /// been laid out is held until it has.
+    pub fn set_cursor(&self, offset: usize) {
+        self.place(|m| m.len_chars().min(offset));
+    }
+
+    /// [`set_cursor`](Self::set_cursor) by line and column, both zero-based,
+    /// the column counted in chars (a tab is one). Each is clamped: a line
+    /// past the end lands at the end of the document, a column past the end
+    /// of its line at the end of that line. A compiler's one-based "line 12"
+    /// is `set_cursor_at(11, 0)`.
+    pub fn set_cursor_at(&self, line: usize, column: usize) {
+        self.place(|m| m.buffer().offset_of(Position::new(line, column)));
+    }
+
+    /// Bring `line` (zero-based, clamped) into view without moving the caret —
+    /// for a peek or a preview. Centred if it was outside the viewport.
+    pub fn reveal_line(&self, line: usize) {
+        if let Some(a) = self.snapshot() {
+            a.revealer.reveal_line(line);
+        }
+    }
+
+    /// Give this editor the keyboard, taking it from any other editor, as a
+    /// click into it does.
+    pub fn focus(&self) {
+        if let Some(a) = self.snapshot() {
+            a.ctx.take_focus();
+            (a.ctx.blink_restart)();
+        }
+    }
+
+    /// Where the primary selection is, focused or not — for remembering where
+    /// the reader was. (For presence use [`selection`](Self::selection), which
+    /// is `None` while unfocused.)
+    pub fn primary_selection(&self) -> Option<Selection> {
+        let a = self.snapshot()?;
+        let m = a.ctx.model.borrow();
+        Some(*m.selections().primary())
+    }
+
+    fn place(&self, offset_in: impl FnOnce(&rinch_code_editor_model::EditorModel) -> usize) {
+        let Some(a) = self.snapshot() else {
+            return;
+        };
+        // Confine the borrow: the version bump below flushes render effects,
+        // and they read the model.
+        let uncap = {
+            let mut m = a.ctx.model.borrow_mut();
+            let offset = offset_in(&m);
+            m.set_cursor(offset);
+            // A caret past a long line's rendering cap lifts the cap, as a
+            // click there does — otherwise it would sit on text nobody drew.
+            let cap = a.ctx.stop_after.get();
+            cap != usize::MAX && m.buffer().position_of(offset).col >= cap
+        };
+        if uncap {
+            a.ctx.stop_after.set(usize::MAX);
+        }
+        a.ctx.bump();
+        a.revealer.reveal_caret();
+        (a.ctx.blink_restart)();
+    }
+
+    // ---- collaboration ---------------------------------------------------
 
     /// Take every local change recorded since the last call, oldest first, and
     /// hand them to the shared document in that order.
@@ -96,8 +220,11 @@ impl EditorHandle {
     /// Includes undo and redo, deliberately: to a shared document, reverting is
     /// not a rewind but another edit, and one that goes unpublished silently
     /// splits the session in two.
+    ///
+    /// Always empty unless the handle is [`collaborative`](Self::collaborative).
     pub fn take_local_changes(&self) -> Vec<Change> {
-        self.with(|model| model.borrow_mut().take_local_changes())
+        self.snapshot()
+            .map(|a| a.ctx.model.borrow_mut().take_local_changes())
             .unwrap_or_default()
     }
 
@@ -108,21 +235,22 @@ impl EditorHandle {
     /// this reader's viewport, and the caret-reveal that follows local input is
     /// skipped here for exactly that reason.
     ///
-    /// Call only from an event handler or a timer callback. This writes a
-    /// signal, and a rinch signal write flushes its subscribers synchronously —
-    /// from inside a running effect that re-enters the effect and panics.
+    /// Needs a [`collaborative`](Self::collaborative) handle: replaying remote
+    /// edits into an editor whose own edits nobody is collecting means those
+    /// never reach the shared document, and the model asserts on that
+    /// miswiring rather than let the two diverge.
     pub fn apply_remote(&self, splices: &[Splice]) -> bool {
-        let Some(attached) = self.snapshot() else {
+        let Some(a) = self.snapshot() else {
             return false;
         };
         // Confine the borrow: the version bump flushes render effects, and they
         // read the model.
         let changed = {
-            let mut model = attached.model.borrow_mut();
+            let mut model = a.ctx.model.borrow_mut();
             model.apply_remote(splices).is_some()
         };
         if changed {
-            attached.version.update(|v| *v = v.wrapping_add(1));
+            a.ctx.version.update(|v| *v = v.wrapping_add(1));
         }
         changed
     }
@@ -141,48 +269,46 @@ impl EditorHandle {
     /// multi-cursor local selection publishes its primary, as y-codemirror.next
     /// publishes CodeMirror's main range.
     pub fn selection(&self) -> Option<Selection> {
-        let attached = self.snapshot()?;
-        if !attached.focused.get() {
+        let a = self.snapshot()?;
+        if !a.ctx.focused.get() {
             return None;
         }
-        let model = attached.model.borrow();
+        let model = a.ctx.model.borrow();
         Some(*model.selections().primary())
     }
 
+    // ---- the component's side ------------------------------------------
+
+    /// Whether a reveal is parked waiting for the first layout.
+    #[cfg(test)]
+    pub(crate) fn reveal_pending(&self) -> bool {
+        self.snapshot().is_some_and(|a| a.revealer.is_pending())
+    }
+
+    /// The live long-line rendering cap.
+    #[cfg(test)]
+    pub(crate) fn render_cap(&self) -> Option<usize> {
+        self.snapshot().map(|a| a.ctx.stop_after.get())
+    }
+
     /// Called once by the component, at mount.
-    pub(crate) fn attach(
-        &self,
-        model: Rc<RefCell<EditorModel>>,
-        version: Signal<u64>,
-        focused: Signal<bool>,
-    ) {
-        // Holding a handle is the opt-in: from here on every local edit is
-        // queued for publication.
-        model.borrow_mut().record_local_changes(true);
-        *self.0.borrow_mut() = Some(Attached {
-            model,
-            version,
-            focused,
-        });
+    pub(crate) fn attach(&self, ctx: InputCtx, revealer: Rc<Revealer>) {
+        if self.collaborative {
+            // From here on every local edit is queued for publication.
+            ctx.model.borrow_mut().record_local_changes(true);
+        }
+        *self.attached.borrow_mut() = Some(Attached { ctx, revealer });
     }
 
     /// Called by the component's cleanup. Drops the editor's model, so a handle
     /// an application forgot to release cannot keep a whole document alive.
     pub(crate) fn detach(&self) {
-        *self.0.borrow_mut() = None;
-    }
-
-    fn with<T>(&self, f: impl FnOnce(&Rc<RefCell<EditorModel>>) -> T) -> Option<T> {
-        self.0.borrow().as_ref().map(|a| f(&a.model))
+        *self.attached.borrow_mut() = None;
     }
 
     /// The attached parts, copied out so the outer `RefCell` is not still
     /// borrowed while signals are written and effects run.
     fn snapshot(&self) -> Option<Attached> {
-        self.0.borrow().as_ref().map(|a| Attached {
-            model: a.model.clone(),
-            version: a.version,
-            focused: a.focused,
-        })
+        self.attached.borrow().clone()
     }
 }
