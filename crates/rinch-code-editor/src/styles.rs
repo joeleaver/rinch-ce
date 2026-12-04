@@ -367,3 +367,38 @@ pub(crate) fn remote_chip_style(
         color.to_css(),
     )
 }
+
+#[cfg(test)]
+mod colour_tests {
+    use super::*;
+
+    /// No `#rrggbb` outside a `var(...)` fallback chain: a literal colour
+    /// could not be overridden from an ancestor.
+    fn assert_no_literal_colour(style: &str) {
+        assert!(!style.contains('#'), "literal colour in {style:?}");
+    }
+
+    #[test]
+    fn a_selection_rectangle_reads_the_selection_property() {
+        let s = sel_rect_style(3, 2, 7, 8.0);
+        assert!(
+            s.contains(&format!("background:{};", var::SELECTION)),
+            "{s}"
+        );
+        assert_no_literal_colour(&s);
+    }
+
+    #[test]
+    fn the_overflow_chip_reads_its_two_properties() {
+        let s = overflow_seg_style();
+        assert!(
+            s.contains(&format!("background:{};", var::OVERFLOW_BACKGROUND)),
+            "{s}"
+        );
+        assert!(
+            s.contains(&format!("color:{};", var::OVERFLOW_FOREGROUND)),
+            "{s}"
+        );
+        assert_no_literal_colour(&s);
+    }
+}

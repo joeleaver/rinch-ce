@@ -8,14 +8,15 @@
 //! loading: the set of languages is a compile-time decision the consuming app
 //! makes in its manifest.
 //!
-//! The theme is a placeholder VS Code Dark+ palette, hard-coded here. Theming
-//! becomes data — loadable, swappable at runtime via `set_theme` — in a later
-//! increment; the colours below are stand-ins, not the design.
+//! The token colours come from the `theme` prop ([`crate::EditorTheme`]) and
+//! can be switched at runtime without rebuilding the highlighter; see
+//! [`mod@crate::theme`].
 
 use rinch_code_editor_model::{Highlighter, PlainHighlighter, Theme};
 
-/// Parse one of the literal hex colours below. They are author-controlled
-/// constants, so a malformed one is a bug to fail on, not a runtime condition.
+/// Build the highlighter for `language`, coloured by `theme`: tree-sitter when
+/// that grammar was compiled in, plain text otherwise (with a note on stderr
+/// saying why, since a missing grammar is a packaging mistake).
 #[cfg(feature = "tree-sitter")]
 pub(crate) fn make_highlighter(language: &str, theme: Theme) -> Box<dyn Highlighter> {
     use rinch_code_editor_model::{TreeSitterHighlighter, languages};

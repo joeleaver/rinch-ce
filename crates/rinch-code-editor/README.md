@@ -76,7 +76,10 @@ your own design tokens from any ancestor without a theme at all:
 The properties are `--rce-background`, `--rce-foreground`,
 `--rce-gutter-background`, `--rce-line-number`, `--rce-current-line`,
 `--rce-selection`, `--rce-caret`, `--rce-overflow-background` and
-`--rce-overflow-foreground`. Token colours come only from the theme.
+`--rce-overflow-foreground`. Token colours come only from the theme, with one
+exception: a token whose theme colour is the theme's default foreground (plain
+text, and in the built-in themes operators and punctuation) is drawn in
+`--rce-foreground`, so overriding that property recolours them too.
 
 ## rinch is a *peer* dependency
 
