@@ -46,7 +46,7 @@ log = "0.4"
 # because this package is deliberately outside that workspace. These retire as
 # the upstream PRs merge.
 #
-# Every build prints "patch ... was not used in the crate graph" for the seven
+# Every build prints "patch ... was not used in the crate graph" for the eight
 # grammars `lang-rust` does not pull in. That warning is EXPECTED and is the
 # cheap side of the trade: listing them all means flipping to another `lang-*`
 # feature just works, where listing only the enabled one would fail with an

@@ -320,8 +320,9 @@ fn changing_theme_restyles_without_reparsing() {
 /// broken (tree-sitter issue #5530; this crate installed a Rust-backed allocator
 /// to work around it). From 0.27 tree-sitter forwards its C allocations to
 /// Rust's global allocator itself. This input stays deliberately far past that
-/// threshold: on native it is a plain large-input test; on
-/// `wasm32-unknown-unknown` it is the check that C allocation works.
+/// threshold. It runs natively (there is no wasm test harness yet), so on wasm the
+/// same check is by hand: load a document well past 32 KB in
+/// `examples/code-editor-web` and edit it.
 #[test]
 fn parses_an_input_far_larger_than_the_wasm_allocator_threshold() {
     let mut text = String::with_capacity(128 * 1024);

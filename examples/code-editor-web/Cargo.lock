@@ -2419,7 +2419,7 @@ source = "git+https://github.com/joeleaver/tree-sitter-json?branch=wasm32-sysroo
 [[patch.unused]]
 name = "tree-sitter-md"
 version = "0.5.3"
-source = "git+https://github.com/joeleaver/tree-sitter-markdown?branch=wasm32-sysroot#2449c18e680f376017342e76ce43a912b833f947"
+source = "git+https://github.com/joeleaver/tree-sitter-markdown?branch=wasm32-sysroot#6f24cadf508ff28ff0a2054594ed3cdc88567e6c"
 
 [[patch.unused]]
 name = "tree-sitter-toml-ng"

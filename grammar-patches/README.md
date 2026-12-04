@@ -16,9 +16,12 @@ tree-sitter handles this by shipping a minimal freestanding header set in the
 
 Almost no grammar reads it. That is the whole fix for six of the nine.
 
-Two needed more, because the header set is *minimal* — `string.h` declares only
-`memcpy` and `strlen`, `wctype.h` only `iswalpha`, `ctype.h` only `isprint`, and
-there is no `wchar.h` at all:
+Two needed more, because the header set was *minimal* up to tree-sitter-language
+0.1.7 — `string.h` declared only `memcpy` and `strlen`, `wctype.h` only
+`iswalpha`, `ctype.h` only `isprint`, and there was no `wchar.h` at all. From
+0.1.9 the headers declare all of these (and tree-sitter 0.27's wasm libc defines
+them), so the C substitutions below are no longer needed; they are exact, so
+they stay until the next rebase of those forks drops them:
 
 | Fork | Change |
 |---|---|
