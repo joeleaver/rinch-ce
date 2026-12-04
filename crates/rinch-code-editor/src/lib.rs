@@ -3,7 +3,7 @@
 //! rinch is a *peer* dependency, not something this crate bundles — see the
 //! crate README for why that is a diamond and not a cycle. Everything hard lives
 //! in the three rinch-free crates below this one; here we only turn the
-//! [`EditorModel`] into DOM and drive it from the keyboard.
+//! [`EditorModel`](rinch_code_editor_model::EditorModel) into DOM and drive it from the keyboard.
 //!
 //! # Status: Increment 5 — polish (clipboard landed)
 //!
@@ -53,6 +53,9 @@
 //!   editor's own for publication, and `on_change` tells it when to. The
 //!   collaboration crate is not a dependency of this one and never will be —
 //!   the application is the only place that names both. See [`mod@handle`].
+//! - **Tabs.** An [`EditorDocument`] per open file, and
+//!   [`EditorHandle::set_document`] to switch the mounted editor between them;
+//!   each keeps its undo history, selections, language and scroll.
 //! - **Read-only.** The `read_only` prop keeps viewing, selecting and copying
 //!   and refuses every edit, switchable without a remount. See [`CodeEditor`].
 //! - **Themes.** The `theme` prop takes an [`EditorTheme`] — dark and light
@@ -85,6 +88,7 @@
 mod autoscroll;
 mod blink;
 mod clipboard;
+mod document;
 mod focus;
 mod handle;
 mod highlight;
@@ -109,10 +113,10 @@ mod theme_tests;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rinch::core::{Effect, untracked};
 use rinch::prelude::*;
-use rinch_code_editor_model::{EditorModel, Grid};
+use rinch_code_editor_model::Grid;
 
+pub use document::EditorDocument;
 pub use focus::blur_all;
 pub use handle::{CollaborativeHandle, EditorHandle};
 pub use theme::{Chrome, EditorTheme};
@@ -131,8 +135,7 @@ pub use rinch_code_editor_model::{Change, RemotePresence, Rgba, Selection, Splic
 use presence::ChipClock;
 use render::gutter_rows;
 use styles::{
-    LINE_HEIGHT, PROBE_LEN, PROBE_STYLE, STOP_RENDERING_LINE_AFTER, TAB_SIZE, VIEW_STYLE,
-    editor_style, gutter_scroll_style, gutter_style, number_style,
+    LINE_HEIGHT, TAB_SIZE, editor_style, gutter_scroll_style, gutter_style, number_style,
 };
 use view_state::ViewState;
 
@@ -148,6 +151,14 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// The editor component. `text` is the initial document; `language` names a
 /// bundled grammar (e.g. `"rust"`) — an empty or not-compiled-in language renders
 /// as plain text.
+///
+/// `document` shows an [`EditorDocument`] instead, and `text` and `language`
+/// are then ignored. Pass one when the embedder keeps several files open in
+/// one editor (tabs): it creates a document per file and switches between
+/// them with [`EditorHandle::set_document`], and each keeps its undo history,
+/// selections and scroll position while another is on screen. A document
+/// passed here that was shown before — by an editor since unmounted — comes
+/// back as it was left, scroll included.
 ///
 /// `peers` are the collaborators to draw. It is a [`Signal`] and not a plain
 /// `Vec` because a component's body runs exactly once, so anything passed by
@@ -173,7 +184,7 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// make: typing, Enter, Backspace, Delete, Tab, cut, paste, undo and redo.
 /// Edits replayed through [`CollaborativeHandle::apply_remote`] still land, because
 /// they are the embedder's, not the user's (see
-/// [`EditorModel::set_read_only`]). It is a [`Signal`] for the same reason as
+/// [`EditorModel::set_read_only`](rinch_code_editor_model::EditorModel::set_read_only)). It is a [`Signal`] for the same reason as
 /// `peers`: flipping a pane between viewing and editing is a write to it, with
 /// no remount, and the undo history survives the round trip (unless a remote
 /// edit lands meanwhile: replaying one clears the history, read-only or not).
@@ -198,47 +209,20 @@ pub fn CodeEditor(
     handle: Option<EditorHandle>,
     read_only: Signal<bool>,
     theme: Signal<EditorTheme>,
+    document: Option<EditorDocument>,
 ) -> NodeHandle {
     // This editor's identity among all the mounted ones, taken before the input
     // context that carries it. See [`mod@focus`] for what it is for.
     let editor_id = focus::EditorId::next();
 
-    // The highlighter starts with the theme's token colours. Read untracked: a
-    // component body can run inside its parent's effect, which must not come to
-    // depend on this editor's theme.
-    let tokens = untracked(|| theme.with(|t| t.tokens.clone()));
-    let highlighter = highlight::make_highlighter(&language, tokens);
+    // The document to show first: the embedder's, or one made from `text` and
+    // `language`, so that switching away from it loses nothing either.
+    let document = document.unwrap_or_else(|| EditorDocument::new(&text, &language));
 
-    // The one owner of the document. `RefCell` because the keyboard interceptor
-    // and the render effects both reach it; `Rc` because they outlive this call.
-    let model = Rc::new(RefCell::new(EditorModel::from_text(&text, highlighter)));
-
-    // Keep the model's read-only flag on the prop. The model is where the
-    // refusal lives, so every edit path — keyboard, clipboard, history — is
-    // covered by one check rather than one per key binding. This effect writes
-    // no signal, only the model, so it is safe to run from wherever the
-    // embedder flips `read_only`; it runs once now for the initial value.
-    Effect::new({
-        let model = model.clone();
-        move || {
-            let on = read_only.get();
-            model.borrow_mut().set_read_only(on);
-        }
-    });
-
-    // Keep the highlighter on the theme prop's token colours. Like the
-    // read-only effect it writes no signal, only the model; the text rows read
-    // `theme` too, and are registered after this, so rinch (which runs effects
-    // in registration order) re-themes the model before they re-read the
-    // tokens. The chrome needs nothing here: it is CSS custom properties on the
-    // root, whose style reads the theme directly.
-    Effect::new({
-        let model = model.clone();
-        move || {
-            let tokens = theme.with(|t| t.tokens.clone());
-            model.borrow_mut().set_theme(tokens);
-        }
-    });
+    // The cell every part of the editor reads the shown document through,
+    // filled with it, and kept following the `read_only` and `theme` props.
+    // See [`mod@document`].
+    let (model, saved_view) = document::mount(&document, read_only, theme);
 
     // The grid's cell width is a placeholder (1.0): visual columns are counted in
     // cells, independent of pixels, and the overlays multiply the measured cell
@@ -257,23 +241,14 @@ pub fn CodeEditor(
     // `stopRenderingLineAfter`. A signal rather than a constant because
     // clicking at or past the cap lifts it for this editor, which is the only
     // way to reach text a capped line does not draw. `usize::MAX` is off.
-    let stop_after = Signal::new(STOP_RENDERING_LINE_AFTER);
+    // Per document: it starts where the shown one left it.
+    let stop_after = Signal::new(saved_view.stop_after);
 
-    // The scroll container is built by hand (not via rsx) because the render needs
-    // a handle to it — to measure its height for the visible-line window and to
-    // scroll the caret into view. Its `onscroll` feeds `scroll_top`. The layer
-    // stack is appended into it below.
-    let view = __scope.create_element("div");
-    view.set_attribute("style", VIEW_STYLE);
-    let scroll_handler = __scope.register_scroll_handler(move |ev| scroll_top.set(ev.scroll_top));
-    view.set_attribute("data-onscroll", &scroll_handler.0.to_string());
-
-    // A hidden probe of known length: its measured width divided by its length is
-    // the advance of one monospace cell.
-    let probe = __scope.create_element("span");
-    probe.set_attribute("style", PROBE_STYLE);
-    let probe_text = __scope.create_text(&"0".repeat(PROBE_LEN));
-    probe.append_child(&probe_text);
+    // The scroll container, whose `onscroll` feeds `scroll_top`, and the probe
+    // that measures one monospace cell. Built by hand because the render needs
+    // handles to both; see [`scroll::container`] and [`view_state::probe`].
+    let view = scroll::container(__scope, scroll_top);
+    let probe = view_state::probe(__scope);
 
     // Everything the render derives from the document and the scroll position,
     // as memos: the measured cell advance, the document's height and width, the
@@ -329,6 +304,7 @@ pub fn CodeEditor(
         }),
         model.clone(),
         scroll_top,
+        content_w,
         reveal_and_clamp.clone(),
     );
     __scope.on_cleanup({
@@ -402,6 +378,7 @@ pub fn CodeEditor(
         clicks: Rc::new(RefCell::new(mouse::ClickCounter::new())),
         gesture: Rc::new(RefCell::new(None)),
         scroller: Rc::new(RefCell::new(None)),
+        doc_epoch: Rc::default(),
         on_change: Rc::new(move || on_change.invoke()),
     };
     // A drag's auto-scroll timer must not outlive the component either.
@@ -424,8 +401,24 @@ pub fn CodeEditor(
     // handle, which is also what turns local-change recording on — replay a
     // collaborator's edits and collect ours for publication. An editor nobody
     // is collaborating through pays nothing for that feature.
+    // Which document is shown, and how to show another. On unmount the shown
+    // one gets its contents back, so it can be shown again — after a remount
+    // here, or by another editor.
+    let showing = document::Showing::new(
+        input_ctx.clone(),
+        revealer.clone(),
+        document,
+        saved_view,
+        read_only,
+        theme,
+    );
+    __scope.on_cleanup({
+        let showing = showing.clone();
+        move || showing.unmount()
+    });
+
     if let Some(handle) = handle {
-        handle.attach(input_ctx.clone(), revealer);
+        handle.attach(input_ctx.clone(), revealer, showing);
         __scope.on_cleanup(move || handle.detach());
     }
 

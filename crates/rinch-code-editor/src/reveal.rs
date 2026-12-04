@@ -1,5 +1,6 @@
 //! Scrolling to a place the embedder names: a go-to-line, a jump to a
-//! diagnostic, a reveal for a peek.
+//! diagnostic, a reveal for a peek — and putting a document back where it was
+//! scrolled to when it is shown again (see [`mod@crate::document`]).
 //!
 //! The caret-following reveal in [`mod@crate::scroll`] is *minimal*: it scrolls
 //! just far enough to bring the caret back. That is right when the caret walks
@@ -36,7 +37,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rinch::core::{NodeHandle, Signal, TimeoutHandle, clear_timeout, set_timeout};
+use rinch::core::{Memo, NodeHandle, Signal, TimeoutHandle, clear_timeout, set_timeout};
 use rinch_code_editor_model::EditorModel;
 
 use crate::render;
@@ -53,13 +54,16 @@ const RETRY_MS: u32 = 16;
 const MAX_RETRY_MS: u32 = 500;
 
 /// What a parked request will do once the viewport has a size.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Target {
     /// Centre this line if it is outside the viewport; leave the caret alone.
     Line(usize),
     /// Centre the primary caret's line if it is outside the viewport, then
     /// bring its column into view as a keyboard move would.
     Caret,
+    /// Scroll to these offsets exactly, clamped into the document: a
+    /// document's saved view being put back.
+    Offsets { top: f64, left: f64 },
 }
 
 /// The scroll offset that centres `line`, or `None` when the line is already
@@ -90,6 +94,9 @@ pub(crate) struct Revealer {
     measure: Box<dyn Fn() -> f32>,
     model: Rc<RefCell<EditorModel>>,
     scroll_top: Signal<f64>,
+    /// The document's scrollable width, for clamping a restored horizontal
+    /// offset — rinch's layout clamps only the vertical one.
+    content_w: Memo<f32>,
     /// The caret-following reveal, for the horizontal half of a caret jump.
     reveal_caret: Rc<dyn Fn(bool)>,
     pending: Cell<Option<Target>>,
@@ -104,6 +111,7 @@ impl Revealer {
         measure: Box<dyn Fn() -> f32>,
         model: Rc<RefCell<EditorModel>>,
         scroll_top: Signal<f64>,
+        content_w: Memo<f32>,
         reveal_caret: Rc<dyn Fn(bool)>,
     ) -> Rc<Self> {
         Rc::new(Self {
@@ -111,6 +119,7 @@ impl Revealer {
             measure,
             model,
             scroll_top,
+            content_w,
             reveal_caret,
             pending: Cell::new(None),
             timer: RefCell::new(None),
@@ -128,6 +137,28 @@ impl Revealer {
     /// Parks the request if the viewport has not been laid out yet.
     pub(crate) fn reveal_caret(self: &Rc<Self>) {
         self.request(Target::Caret);
+    }
+
+    /// Scroll to `top` and `left` exactly — a saved view being put back — each
+    /// clamped into the document as it is now. Parks the request if the
+    /// viewport has not been laid out yet, like any other reveal, and like any
+    /// other it is replaced by a later request or cancelled by the user's next
+    /// caret move.
+    pub(crate) fn restore(self: &Rc<Self>, top: f64, left: f64) {
+        self.request(Target::Offsets { top, left });
+    }
+
+    /// [`restore`](Self::restore), but always parked, without trying now:
+    /// for a component body, where trying could write a signal from inside
+    /// whatever effect is building the component. An editor being built has
+    /// no layout yet anyway.
+    pub(crate) fn restore_later(self: &Rc<Self>, top: f64, left: f64) {
+        self.cancel();
+        if self.dead.get() {
+            return;
+        }
+        self.pending.set(Some(Target::Offsets { top, left }));
+        self.arm(RETRY_MS);
     }
 
     /// Forget any parked request: the user has moved since it was made.
@@ -170,11 +201,16 @@ impl Revealer {
         if viewport <= 0.0 {
             return false;
         }
+        if let Target::Offsets { top, left } = target {
+            self.scroll_to(viewport, top, left);
+            return true;
+        }
         let (line, content) = {
             let m = self.model.borrow();
             let line = match target {
                 Target::Line(line) => line.min(m.len_lines().saturating_sub(1)),
                 Target::Caret => render::caret_line(&m),
+                Target::Offsets { .. } => unreachable!("handled above"),
             };
             (line, render::content_height(&m))
         };
@@ -190,6 +226,26 @@ impl Revealer {
             (self.reveal_caret)(false);
         }
         true
+    }
+
+    /// Scroll to exact offsets, clamped: vertically into the range rinch's
+    /// layout would clamp to anyway (so the `scroll_top` mirror never strands
+    /// at an offset the DOM does not have), horizontally into the document's
+    /// width, which nothing else would clamp.
+    fn scroll_to(&self, viewport: f32, top: f64, left: f64) {
+        let content = render::content_height(&self.model.borrow());
+        let top = top.clamp(0.0, (content - viewport).max(0.0) as f64);
+        self.view.set_scroll_top(top);
+        self.scroll_top.set(top);
+        // After the vertical write: `content_w` is folded over the visible
+        // line window, which that write has just moved.
+        let client_w = self.view.client_width();
+        let left = if client_w > 0.0 {
+            left.clamp(0.0, (self.content_w.get() as f64 - client_w).max(0.0))
+        } else {
+            left.max(0.0)
+        };
+        self.view.set_scroll_left(left);
     }
 
     fn arm(self: &Rc<Self>, delay: u32) {

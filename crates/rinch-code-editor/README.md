@@ -52,6 +52,40 @@ for the first layout. `reveal_line` scrolls without moving the caret. A
 collaborative session uses a `CollaborativeHandle` instead, which also records
 this editor's edits for publication and replays a peer's.
 
+### Tabs: one editor, several files
+
+An `EditorDocument` is one open file: its text, undo history, selections,
+language, and where it was scrolled to. Make one per file and switch the
+mounted editor between them with `EditorHandle::set_document`:
+
+```rust
+use rinch::prelude::*;
+use rinch_code_editor::{CodeEditor, EditorDocument, EditorHandle};
+
+#[component]
+fn Tabs() -> NodeHandle {
+    let page = EditorDocument::new("<h1>{{ title }}</h1>", "html");
+    let style = EditorDocument::new("h1 { color: teal; }", "css");
+    let editor = EditorHandle::new();
+    let (to_page, to_style) = (editor.clone(), editor.clone());
+    let (page_tab, style_tab) = (page.clone(), style.clone());
+    rsx! {
+        div {
+            button { onclick: move || to_page.set_document(&page_tab), "page.html" }
+            button { onclick: move || to_style.set_document(&style_tab), "style.css" }
+            CodeEditor { document: page, handle: editor }
+        }
+    }
+}
+```
+
+Coming back to a tab gives back everything the user left in it — Ctrl+Z
+undoes that file's last edit and no other's — and `EditorDocument::text`
+reads any file, shown or not, for saving. A document is shown by one editor
+at a time, and outlives the editor: one shown again after a remount comes
+back as it was left. The editor's `read_only` and `theme` apply to whichever
+document it shows.
+
 ### Colours: light, dark, or yours
 
 The `theme` prop takes an `EditorTheme`: `EditorTheme::dark()` (VS Code's

@@ -350,10 +350,18 @@ pub(crate) fn text_mousedown(ctx: InputCtx) -> impl Fn() {
             old.stop();
         }
         let drag = ctx.clone();
+        // The document this drag is selecting in. If the editor switches to
+        // another one mid-drag, the gesture's ranges are offsets into a text
+        // that is no longer on screen: stop following the pointer.
+        let epoch = ctx.doc_epoch.get();
         let end_scroller = scroller.clone();
         let end_slot = ctx.scroller.clone();
         Drag::absolute()
             .on_move(move |mx, my| {
+                if drag.doc_epoch.get() != epoch {
+                    scroller.stop();
+                    return;
+                }
                 let viewport_h = drag.view.client_height() as f32;
                 let viewport_w = drag.view.client_width() as f32;
                 let scroll_left = drag.view.scroll_left() as f32;

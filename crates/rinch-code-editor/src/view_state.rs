@@ -26,14 +26,26 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
-use rinch::core::{Memo, NodeHandle, Signal};
+use rinch::core::{Memo, NodeHandle, RenderScope, Signal};
 use rinch_code_editor_model::{EditorModel, Grid, max_visual_columns};
 
 use crate::render;
 use crate::styles::{
-    FALLBACK_CELL_WIDTH, OVERFLOW_CHIP_CELLS, PROBE_LEN, SCROLL_BEYOND_LAST_COLUMN, TEXT_PAD_LEFT,
+    FALLBACK_CELL_WIDTH, OVERFLOW_CHIP_CELLS, PROBE_LEN, PROBE_STYLE, SCROLL_BEYOND_LAST_COLUMN,
+    TEXT_PAD_LEFT,
 };
 use crate::{FALLBACK_VIEWPORT_H, OVERSCAN};
+
+/// A hidden span of [`PROBE_LEN`] zeros: its measured width divided by its
+/// length is the advance of one monospace cell ([`ViewState::cell_w`]). It
+/// sits in the layer stack, so it is laid out in the text's own font.
+pub(crate) fn probe(scope: &mut RenderScope) -> NodeHandle {
+    let probe = scope.create_element("span");
+    probe.set_attribute("style", PROBE_STYLE);
+    let text = scope.create_text(&"0".repeat(PROBE_LEN));
+    probe.append_child(&text);
+    probe
+}
 
 /// Everything the render derives from the document and the scroll position.
 ///
