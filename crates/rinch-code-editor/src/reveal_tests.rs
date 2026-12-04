@@ -207,3 +207,21 @@ fn a_caret_reveal_centres_its_line_then_follows_the_column() {
         "then the keyboard-style reveal, for the column"
     );
 }
+
+#[test]
+fn a_new_request_after_misses_retries_a_frame_later() {
+    let rig = Rig::new();
+    rig.revealer.reveal_line(50);
+    // Miss long enough to have backed off to the longest wait.
+    rig.advance(2_000);
+    assert!(rig.revealer.is_pending());
+    rig.revealer.reveal_line(60);
+    rig.lay_out();
+    rig.advance(u64::from(RETRY_MS));
+    assert!(
+        !rig.revealer.is_pending(),
+        "the new request started again at a frame"
+    );
+    // Line 60's middle (1210) at the viewport's middle.
+    assert_eq!(rig.scroll_top.get(), 1110.0);
+}
