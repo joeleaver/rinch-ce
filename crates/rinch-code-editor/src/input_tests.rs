@@ -57,3 +57,49 @@ fn a_release_is_not_claimed() {
     let ev = KeyEventData::new("Enter", "Enter").with_kind(KeyEventKind::Up);
     assert_eq!(apply(&mut m, &grid, &ev, 20), None);
 }
+
+/// One press, with modifiers, and what `apply` answered.
+fn press(m: &mut EditorModel, key: &str, ctrl: bool, shift: bool) -> Option<bool> {
+    let grid = Grid::new(1.0, LINE_HEIGHT, 4);
+    let ev = KeyEventData::new(key, key)
+        .with_kind(KeyEventKind::Down)
+        .with_modifiers(ctrl, shift, false, false);
+    apply(m, &grid, &ev, 20)
+}
+
+#[test]
+fn a_read_only_editor_claims_every_edit_key_and_changes_nothing() {
+    // Claimed, not passed through: an edit key that fell through to the
+    // runtime would reach whatever else listens for it, which in a read-only
+    // pane is never what the user meant.
+    let mut m = model();
+    m.set_cursor(1);
+    m.set_read_only(true);
+    for (key, ctrl, shift) in [
+        ("c", false, false),
+        ("Space", false, false),
+        ("Enter", false, false),
+        ("Tab", false, false),
+        ("Backspace", false, false),
+        ("Delete", false, false),
+        ("x", true, false),
+        ("v", true, false),
+        ("z", true, false),
+        ("z", true, true),
+        ("y", true, false),
+    ] {
+        assert_eq!(press(&mut m, key, ctrl, shift), Some(false), "{key}");
+    }
+    assert_eq!(m.buffer().text(), "ab");
+}
+
+#[test]
+fn a_read_only_editor_still_moves_and_selects() {
+    let mut m = model();
+    m.set_cursor(0);
+    m.set_read_only(true);
+    assert_eq!(press(&mut m, "ArrowRight", false, true), Some(true));
+    assert_eq!(press(&mut m, "ArrowRight", false, true), Some(true));
+    assert_eq!(m.selections().primary().range(), 0..2);
+    assert_eq!(press(&mut m, "a", true, false), Some(true), "select all");
+}

@@ -55,7 +55,15 @@ pub(crate) fn copy(m: &EditorModel) {
 /// Cut: the copy above, then the model's line-wise delete. `None` when
 /// nothing got deleted (the clipboard is still written — cutting in an empty
 /// document copies its newline, as Monaco does).
+///
+/// A read-only editor does nothing at all, the clipboard included: a cut that
+/// copies without deleting would quietly be a copy under the wrong key.
+/// Monaco's cut action is likewise disabled, not degraded, when the editor is
+/// not writable.
 pub(crate) fn cut(m: &mut EditorModel) -> Option<EditSummary> {
+    if m.is_read_only() {
+        return None;
+    }
     copy(m);
     m.cut()
 }
