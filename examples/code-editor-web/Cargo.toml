@@ -63,7 +63,10 @@ tree-sitter-md = { git = "https://github.com/joeleaver/tree-sitter-markdown", br
 # HTML additionally needed strncpy/towupper replaced; the freestanding headers
 # provide neither.
 tree-sitter-html = { git = "https://github.com/joeleaver/tree-sitter-html", branch = "wasm32-sysroot" }
-# tree-sitter-css needs no fork -- it already builds for wasm32 unmodified.
+# CSS compiled tree-sitter-language's `wasm-src` C files itself, which
+# tree-sitter-language 0.1.9 turned into a hard error (the 0.27 runtime ships its
+# own wasm libc); its fork takes only the headers, like the others.
+tree-sitter-css = { git = "https://github.com/joeleaver/tree-sitter-css", branch = "wasm32-sysroot" }
 
 # Debug wasm is otherwise slow enough to muddy any judgement about the editor's
 # own responsiveness, and the dependencies are the bulk of the code.

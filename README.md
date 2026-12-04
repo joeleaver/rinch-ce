@@ -152,7 +152,7 @@ deviate the reason is recorded next to the code.
 ## Grammar forks
 
 tree-sitter grammars do not build for `wasm32-unknown-unknown` as published, so
-eight of them are forked. [`grammar-patches/`](grammar-patches/) is the record of
+nine of them are forked. [`grammar-patches/`](grammar-patches/) is the record of
 what changed and why; `scripts/grammar-forks.sh` maintains the forks from
 `grammar-patches/grammars.tsv`.
 

@@ -14,7 +14,7 @@ tree-sitter handles this by shipping a minimal freestanding header set in the
 `tree-sitter-language` crate, which publishes its path as build metadata
 (`DEP_TREE_SITTER_LANGUAGE_WASM_HEADERS`, via its `links` key).
 
-Almost no grammar reads it. That is the whole fix for six of the eight.
+Almost no grammar reads it. That is the whole fix for six of the nine.
 
 Two needed more, because the header set is *minimal* — `string.h` declares only
 `memcpy` and `strlen`, `wctype.h` only `iswalpha`, `ctype.h` only `isprint`, and
@@ -23,10 +23,9 @@ there is no `wchar.h` at all:
 | Fork | Change |
 |---|---|
 | rust, typescript, javascript, json, toml, yaml | read the header path in `build.rs` |
+| css | read the header path, and stop compiling `tree-sitter-language`'s `wasm-src` C files (see the allocator, below) |
 | html | that, plus `strncpy` → `memcpy` and an ASCII `towupper` |
-| markdown | `build.rs` was already fixed upstream; drop a dead `#include <wchar.h>`, add ASCII `isdigit`/`towlower`/`strcmp` |
-
-`tree-sitter-css` needs no fork — it already builds unmodified.
+| markdown | stop compiling `wasm-src` in `build.rs`, as css; drop a dead `#include <wchar.h>`, add ASCII `isdigit`/`towlower`/`strcmp` |
 
 Every C substitution is exact rather than approximate, and each is guarded by
 `#if defined(__wasm32__) && !defined(__wasi__) && !defined(__EMSCRIPTEN__)` so
@@ -40,12 +39,17 @@ other targets keep using the libc implementations:
 
 ## Separately: the allocator
 
-Getting a grammar to *compile* is not the whole story. tree-sitter's wasm bump
-allocator is never initialized on this target and corrupts memory, silently,
-above roughly 32 KB of input. `rinch-code-editor-syntax` installs a Rust-backed
-allocator before any parsing (`src/ts/alloc.rs`), and the test suite keeps a
-deliberately oversized parse as the canary. Do not remove it — anything smaller
-passes even when the bug is present.
+Getting a grammar to *compile* is not the whole story. Up to 0.26, tree-sitter's
+wasm libc (the `stdio.c`, `stdlib.c` and `string.c` that `tree-sitter-language`
+advertised as `wasm-src`) had a bump allocator that was never initialized on this
+target and corrupted memory, silently, above roughly 32 KB of input; this crate
+installed a Rust-backed allocator to work around it. tree-sitter 0.27 ships its
+own wasm libc and forwards C allocation to Rust's global allocator, and
+`tree-sitter-language` 0.1.9 turned the `wasm-src` files into a hard `#error`
+that stops the 0.26 runtime. So this workspace needs tree-sitter 0.27 or newer,
+no grammar may compile `wasm-src` (published css and markdown did), and the
+test suite keeps a deliberately oversized parse as the canary. Do not shrink it:
+anything smaller passed even when the old bug was present.
 
 ## Updating
 
