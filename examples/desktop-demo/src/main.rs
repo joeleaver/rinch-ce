@@ -113,5 +113,5 @@ fn app() -> NodeHandle {
 }
 
 fn main() {
-    run("rinch-ce demo", 900, 600, app);
+    App::new(app).title("rinch-ce demo").size(900, 600).run();
 }

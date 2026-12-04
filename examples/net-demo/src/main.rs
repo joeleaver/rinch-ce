@@ -289,7 +289,7 @@ fn main() {
         });
     });
 
-    run(&title, 1000, 720, app);
+    App::new(app).title(&title).size(1000, 720).run();
 }
 
 struct Startup {

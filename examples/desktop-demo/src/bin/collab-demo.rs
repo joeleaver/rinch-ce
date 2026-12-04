@@ -414,5 +414,8 @@ fn Pane(
 }
 
 fn main() {
-    run("rinch-ce collaborative demo", 1400, 760, app);
+    App::new(app)
+        .title("rinch-ce collaborative demo")
+        .size(1400, 760)
+        .run();
 }
