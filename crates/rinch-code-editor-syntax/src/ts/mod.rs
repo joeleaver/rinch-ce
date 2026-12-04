@@ -94,18 +94,6 @@ impl TreeSitterHighlighter {
         Self::new(&config.grammar(), config.highlights, theme)
     }
 
-    /// Replace the theme, re-resolving capture styles. Cheap: the parse tree is
-    /// untouched, because highlighting is derived state and colors are not in it.
-    pub fn set_theme(&mut self, theme: Theme) {
-        self.capture_metadata = self
-            .query
-            .capture_names()
-            .iter()
-            .map(|name| theme.resolve(name))
-            .collect();
-        self.theme = theme;
-    }
-
     /// The current parse tree, if the buffer has been parsed.
     pub fn tree(&self) -> Option<&Tree> {
         self.tree.as_ref()
@@ -238,5 +226,18 @@ impl Highlighter for TreeSitterHighlighter {
 
     fn theme(&self) -> &Theme {
         &self.theme
+    }
+
+    /// Re-resolves every capture's style against `theme`. Cheap: the parse
+    /// tree is untouched, because highlighting is derived state and colours
+    /// are not in it.
+    fn set_theme(&mut self, theme: Theme) {
+        self.capture_metadata = self
+            .query
+            .capture_names()
+            .iter()
+            .map(|name| theme.resolve(name))
+            .collect();
+        self.theme = theme;
     }
 }

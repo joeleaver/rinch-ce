@@ -11,8 +11,8 @@ use rinch_core::dom::mock::MockDomDocument;
 use rinch_core::timer::{fire_timeout, virtual_time};
 
 use super::{MAX_RETRY_MS, RETRY_MS, Revealer};
-use crate::highlight::dark_theme;
 use crate::styles::LINE_HEIGHT;
+use crate::theme::dark_tokens as dark_theme;
 
 /// A 200px viewport over a 100-line document, not yet laid out.
 struct Rig {

@@ -1,78 +1,11 @@
 //! The whole component, mounted over a mock document: what only shows once the
 //! props, the effects and the DOM are wired together.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use rinch::core::{
-    Component, KeyEventData, NodeHandle, RenderScope, Signal, dispatch_keyboard_event,
-};
-use rinch_core::dom::mock::MockDomDocument;
-use rinch_core::dom::traits::{DomDocument, DomTree};
+use rinch::core::Signal;
 
 use crate::styles::STOP_RENDERING_LINE_AFTER;
-use crate::{CodeEditor, CollaborativeHandle, EditorHandle, Selection, blur_all, focus};
-
-/// A mounted editor and what a test reaches it through.
-struct Mounted {
-    _doc: Rc<RefCell<MockDomDocument>>,
-    /// `Option` so `Drop` can take it: disposing consumes the scope.
-    scope: Option<RenderScope>,
-    root: NodeHandle,
-    handle: EditorHandle,
-}
-
-impl Mounted {
-    fn mount(text: &str, read_only: Signal<bool>) -> Self {
-        Self::mount_with(text, read_only, EditorHandle::new())
-    }
-
-    fn mount_with(text: &str, read_only: Signal<bool>, handle: EditorHandle) -> Self {
-        let doc = Rc::new(RefCell::new(MockDomDocument::new()));
-        let body = doc.borrow().body();
-        let mut scope = RenderScope::new(doc.clone() as Rc<RefCell<dyn DomDocument>>, body);
-        let root = CodeEditor {
-            text: text.to_string(),
-            read_only,
-            handle: Some(handle.clone()),
-            ..Default::default()
-        }
-        .render(&mut scope, &[]);
-        scope.body_handle().append_child(&root);
-        // Give it the keyboard, as a click would.
-        focus::focus(focus::newest().expect("the editor registered itself"));
-        Self {
-            _doc: doc,
-            scope: Some(scope),
-            root,
-            handle,
-        }
-    }
-
-    fn aria_readonly(&self) -> Option<String> {
-        self.root.get_attribute("aria-readonly")
-    }
-}
-
-impl Drop for Mounted {
-    fn drop(&mut self) {
-        if let Some(scope) = self.scope.take() {
-            scope.dispose();
-        }
-    }
-}
-
-fn press(key: &str) -> bool {
-    dispatch_keyboard_event(&KeyEventData::new(key, key))
-}
-
-fn press_shift(key: &str) -> bool {
-    dispatch_keyboard_event(&KeyEventData::new(key, key).with_modifiers(false, true, false, false))
-}
-
-fn press_ctrl(key: &str) -> bool {
-    dispatch_keyboard_event(&KeyEventData::new(key, key).with_modifiers(true, false, false, false))
-}
+use crate::test_mount::{Mounted, press, press_ctrl, press_shift};
+use crate::{CollaborativeHandle, EditorHandle, Selection, blur_all};
 
 #[test]
 fn the_read_only_prop_switches_editing_off_and_on_without_a_remount() {

@@ -15,10 +15,11 @@ use std::rc::Rc;
 use rinch::core::{Effect, Memo, Signal};
 use rinch_code_editor_model::{EditorModel, Grid, RemotePresence, Rgba, Selection, Selections};
 
-use crate::highlight::{dark_theme, make_highlighter};
+use crate::highlight::make_highlighter;
 use crate::presence::remote_carets;
 use crate::render::{gutter_rows, selection_rects, text_rows};
 use crate::styles::LINE_HEIGHT;
+use crate::theme::{EditorTheme, dark_tokens as dark_theme};
 
 /// A three-line document, its version signal, and a window memo that — like the
 /// real one — reads the version but lands on the same range for any edit that
@@ -71,10 +72,11 @@ fn type_in_line(model: &Rc<RefCell<EditorModel>>, version: Signal<u64>) {
 fn typed_text_reaches_the_rows_without_a_scroll() {
     let (model, version, visible) = fixture();
     let stop_after = Signal::new(usize::MAX);
+    let theme = Signal::new(EditorTheme::dark());
     let seen = watch({
         let model = model.clone();
         move || {
-            let rows = text_rows(version, visible, &model, "#d4d4d4", stop_after);
+            let rows = text_rows(version, visible, &model, theme, stop_after);
             rows[1]
                 .segs
                 .iter()

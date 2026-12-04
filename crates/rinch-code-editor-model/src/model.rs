@@ -144,6 +144,16 @@ impl EditorModel {
         self.highlighter.theme()
     }
 
+    /// Recolour the document with `theme` — a light/dark switch. The text,
+    /// the selections, the history and the parse are untouched; tokens asked
+    /// for from now on carry the new theme's colours. Does not bump
+    /// [`version`](Self::version): nothing in the document changed, so a view
+    /// that caches by version must also watch whatever it switched the theme
+    /// with.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.highlighter.set_theme(theme);
+    }
+
     /// Tokens for `lines`, appended to `out`. Mirrors [`Highlighter::tokens`]
     /// exactly, including that `out` is appended to (not cleared) and that lines
     /// past the end of the document contribute nothing, so `out` may gain fewer

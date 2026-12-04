@@ -39,6 +39,11 @@ pub trait Highlighter {
     /// The theme these tokens' [`ColorId`](crate::ColorId)s index into.
     fn theme(&self) -> &Theme;
 
+    /// Recolour with `theme`. Tokens asked for from now on resolve against
+    /// it; nothing about the parse changes, because colours are derived state.
+    /// A light/dark switch is this call, not a new highlighter.
+    fn set_theme(&mut self, theme: Theme);
+
     /// Convenience wrapper over [`Highlighter::tokens`] for a single line.
     fn line_tokens(&mut self, buffer: &Buffer, line: usize) -> LineTokens {
         let mut out = Vec::with_capacity(1);
@@ -82,6 +87,10 @@ impl Highlighter for PlainHighlighter {
 
     fn theme(&self) -> &Theme {
         &self.theme
+    }
+
+    fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
     }
 }
 

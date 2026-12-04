@@ -24,6 +24,7 @@ use rinch::core::{Memo, Signal};
 use rinch_code_editor_model::{EditorModel, Grid, Theme, TokenMetadata, selection_spans};
 
 use crate::styles::{LINE_HEIGHT, overflow_seg_style, seg_style};
+use crate::theme::{EditorTheme, var};
 
 /// One run within a rendered line: a coloured span of glyphs, or the chip that
 /// stands in for everything a capped line does not draw.
@@ -82,7 +83,6 @@ pub(crate) struct SelRect {
 pub(crate) fn compute_lines(
     model: &mut EditorModel,
     range: Range<usize>,
-    default_color: &str,
     cap: usize,
 ) -> Vec<LineRender> {
     let end = range.end.min(model.len_lines());
@@ -103,7 +103,7 @@ pub(crate) fn compute_lines(
             segs.push(Seg {
                 key: k,
                 text: chars[start..end].iter().collect(),
-                style: seg_style(&color_of(theme, span.metadata, default_color)),
+                style: seg_style(&color_of(theme, span.metadata)),
             });
         }
         if chars.len() > drawn {
@@ -243,30 +243,36 @@ pub(crate) fn selection_rects(
     compute_sel_rects(&model.borrow(), &grid, range)
 }
 
+/// The text rows also re-run when `theme` changes: the token colours come
+/// from the model's highlighter, which the component re-themes from an effect
+/// registered before this one, and rinch runs effects in registration order —
+/// so by the time this reads the tokens they carry the new colours.
 pub(crate) fn text_rows(
     version: Signal<u64>,
     visible: Memo<Range<usize>>,
     model: &Rc<RefCell<EditorModel>>,
-    default_color: &str,
+    theme: Signal<EditorTheme>,
     stop_after: Signal<usize>,
 ) -> Vec<LineRender> {
     version.get();
+    theme.with(|_| ());
     let range = visible.get();
-    compute_lines(
-        &mut model.borrow_mut(),
-        range,
-        default_color,
-        stop_after.get(),
-    )
+    compute_lines(&mut model.borrow_mut(), range, stop_after.get())
 }
 
-/// A token's foreground as a CSS colour, falling back to the editor default when
-/// the token carries no explicit colour (an unset palette slot).
-fn color_of(theme: &Theme, metadata: TokenMetadata, default: &str) -> String {
+/// A token's foreground as a CSS colour. Text in the theme's default
+/// foreground — what no rule coloured — and a token with no palette entry are
+/// drawn as `--rce-foreground`, so an embedder that overrides the foreground
+/// recolours plain text with it.
+fn color_of(theme: &Theme, metadata: TokenMetadata) -> String {
+    let fg = metadata.foreground();
+    if fg == theme.default_metadata().foreground() {
+        return var::FOREGROUND.to_string();
+    }
     theme
-        .color(metadata.foreground())
+        .color(fg)
         .map(|c| c.to_css())
-        .unwrap_or_else(|| default.to_string())
+        .unwrap_or_else(|| var::FOREGROUND.to_string())
 }
 
 #[cfg(test)]
