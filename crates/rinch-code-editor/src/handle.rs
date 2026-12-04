@@ -18,12 +18,17 @@
 //!
 //! # Two kinds of handle
 //!
-//! [`EditorHandle::new`] gives the controls every embedder can use — the
-//! caret, reveals, focus, the text. [`EditorHandle::collaborative`] gives those
-//! too, and also makes the editor record its local changes for
-//! [`take_local_changes`](EditorHandle::take_local_changes). Recording is the
-//! opt-in, not holding a handle: a queue that nobody drains would otherwise
-//! grow with every keystroke of an editor that only wanted go-to-line.
+//! [`EditorHandle`] gives the controls every embedder can use — the caret,
+//! reveals, focus, the text. [`CollaborativeHandle`] gives those too (it
+//! dereferences to its editor handle) and adds the two calls a collaborative
+//! session pumps through: [`take_local_changes`](CollaborativeHandle::take_local_changes)
+//! and [`apply_remote`](CollaborativeHandle::apply_remote). Only an editor
+//! mounted with a collaborative handle records its local changes. They are two
+//! types rather than a flag so that the choice cannot be got wrong quietly: a
+//! queue that nobody drains would grow with every keystroke of an editor that
+//! only wanted go-to-line, and replaying remote edits into an editor that is
+//! not recording is a divergence the model asserts on — with two types, the
+//! first cannot happen and the second does not compile.
 //!
 //! # The order that is not optional
 //!
@@ -31,14 +36,14 @@
 //! replayed. A peer's splices were computed against a document that has already
 //! absorbed your keystrokes; applying them to a buffer holding edits the
 //! document has never seen puts every offset in the batch somewhere else. So a
-//! pump tick is always: [`take_local_changes`](EditorHandle::take_local_changes)
-//! → publish → receive → [`apply_remote`](EditorHandle::apply_remote). Getting
+//! pump tick is always: [`take_local_changes`](CollaborativeHandle::take_local_changes)
+//! → publish → receive → [`apply_remote`](CollaborativeHandle::apply_remote). Getting
 //! it backwards is not a subtle degradation, and the model asserts on it in
 //! release builds rather than diverging quietly.
 //!
 //! # Why nothing here echoes
 //!
-//! An edit replayed through [`apply_remote`](EditorHandle::apply_remote) is
+//! An edit replayed through [`apply_remote`](CollaborativeHandle::apply_remote) is
 //! never recorded as a local change (`EditorModel::apply_edit` does not record
 //! — recording happens only on the local edit path), so it cannot come back
 //! round and be republished. y-monaco and y-codemirror.next both need an
@@ -97,26 +102,9 @@ impl std::fmt::Debug for EditorHandle {
 impl EditorHandle {
     /// A handle for driving the editor from outside: the caret, reveals,
     /// focus, the text. The editor records nothing for publication; for a
-    /// collaborative session use [`collaborative`](Self::collaborative).
+    /// collaborative session use [`CollaborativeHandle`].
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// A handle for a collaborative session: everything [`new`](Self::new)
-    /// gives, and the editor records every local change for
-    /// [`take_local_changes`](Self::take_local_changes) from the moment it
-    /// mounts. Drain them on every pump tick, or they accumulate.
-    pub fn collaborative() -> Self {
-        Self {
-            attached: Rc::default(),
-            collaborative: true,
-        }
-    }
-
-    /// Whether this handle records local changes (it was made with
-    /// [`collaborative`](Self::collaborative)).
-    pub fn is_collaborative(&self) -> bool {
-        self.collaborative
     }
 
     /// Whether the editor this belongs to is currently mounted.
@@ -212,48 +200,7 @@ impl EditorHandle {
         (a.ctx.blink_restart)();
     }
 
-    // ---- collaboration ---------------------------------------------------
-
-    /// Take every local change recorded since the last call, oldest first, and
-    /// hand them to the shared document in that order.
-    ///
-    /// Includes undo and redo, deliberately: to a shared document, reverting is
-    /// not a rewind but another edit, and one that goes unpublished silently
-    /// splits the session in two.
-    ///
-    /// Always empty unless the handle is [`collaborative`](Self::collaborative).
-    pub fn take_local_changes(&self) -> Vec<Change> {
-        self.snapshot()
-            .map(|a| a.ctx.model.borrow_mut().take_local_changes())
-            .unwrap_or_default()
-    }
-
-    /// Replay a collaborator's edits and repaint. Returns whether anything
-    /// actually changed.
-    ///
-    /// Deliberately does **not** scroll: a remote edit is not a reason to move
-    /// this reader's viewport, and the caret-reveal that follows local input is
-    /// skipped here for exactly that reason.
-    ///
-    /// Needs a [`collaborative`](Self::collaborative) handle: replaying remote
-    /// edits into an editor whose own edits nobody is collecting means those
-    /// never reach the shared document, and the model asserts on that
-    /// miswiring rather than let the two diverge.
-    pub fn apply_remote(&self, splices: &[Splice]) -> bool {
-        let Some(a) = self.snapshot() else {
-            return false;
-        };
-        // Confine the borrow: the version bump flushes render effects, and they
-        // read the model.
-        let changed = {
-            let mut model = a.ctx.model.borrow_mut();
-            model.apply_remote(splices).is_some()
-        };
-        if changed {
-            a.ctx.version.update(|v| *v = v.wrapping_add(1));
-        }
-        changed
-    }
+    // ---- presence --------------------------------------------------------
 
     /// Where this editor's caret is, for publishing as presence — or `None`
     /// when it does not have one worth publishing.
@@ -285,6 +232,13 @@ impl EditorHandle {
         self.snapshot().is_some_and(|a| a.revealer.is_pending())
     }
 
+    /// Whether the attached editor's model holds local changes not yet taken.
+    #[cfg(test)]
+    pub(crate) fn has_local_changes(&self) -> Option<bool> {
+        self.snapshot()
+            .map(|a| a.ctx.model.borrow().has_local_changes())
+    }
+
     /// The live long-line rendering cap.
     #[cfg(test)]
     pub(crate) fn render_cap(&self) -> Option<usize> {
@@ -310,5 +264,93 @@ impl EditorHandle {
     /// borrowed while signals are written and effects run.
     fn snapshot(&self) -> Option<Attached> {
         self.attached.borrow().clone()
+    }
+}
+
+/// The handle for a collaborative session: an [`EditorHandle`] whose editor
+/// records every local change for [`take_local_changes`](Self::take_local_changes),
+/// from the moment it mounts, and accepts a collaborator's edits through
+/// [`apply_remote`](Self::apply_remote).
+///
+/// Pass [`editor`](Self::editor) as the `handle` prop. Every [`EditorHandle`]
+/// control is available on this too, through `Deref`. Drain the local changes
+/// on every pump tick, or they accumulate.
+#[derive(Clone)]
+pub struct CollaborativeHandle {
+    editor: EditorHandle,
+}
+
+impl Default for CollaborativeHandle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for CollaborativeHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("CollaborativeHandle")
+            .field(&self.editor)
+            .finish()
+    }
+}
+
+impl std::ops::Deref for CollaborativeHandle {
+    type Target = EditorHandle;
+
+    fn deref(&self) -> &EditorHandle {
+        &self.editor
+    }
+}
+
+impl CollaborativeHandle {
+    /// A handle whose editor will record its local changes once mounted.
+    pub fn new() -> Self {
+        Self {
+            editor: EditorHandle {
+                attached: Rc::default(),
+                collaborative: true,
+            },
+        }
+    }
+
+    /// The editor handle to pass as the `handle` prop. It refers to the same
+    /// editor as this one, and keeps it recording.
+    pub fn editor(&self) -> EditorHandle {
+        self.editor.clone()
+    }
+
+    /// Take every local change recorded since the last call, oldest first, and
+    /// hand them to the shared document in that order.
+    ///
+    /// Includes undo and redo, deliberately: to a shared document, reverting is
+    /// not a rewind but another edit, and one that goes unpublished silently
+    /// splits the session in two.
+    pub fn take_local_changes(&self) -> Vec<Change> {
+        self.editor
+            .snapshot()
+            .map(|a| a.ctx.model.borrow_mut().take_local_changes())
+            .unwrap_or_default()
+    }
+
+    /// Replay a collaborator's edits and repaint. Returns whether anything
+    /// actually changed.
+    ///
+    /// Deliberately does **not** scroll: a remote edit is not a reason to move
+    /// this reader's viewport, and the caret-reveal that follows local input is
+    /// skipped here for exactly that reason.
+    pub fn apply_remote(&self, splices: &[Splice]) -> bool {
+        let Some(a) = self.editor.snapshot() else {
+            return false;
+        };
+        // Confine the borrow: the version bump flushes render effects, and they
+        // read the model.
+        let changed = {
+            let mut model = a.ctx.model.borrow_mut();
+            model.apply_remote(splices).is_some()
+        };
+        if changed {
+            a.ctx.version.update(|v| *v = v.wrapping_add(1));
+        }
+        changed
     }
 }

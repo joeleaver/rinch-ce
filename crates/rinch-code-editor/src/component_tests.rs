@@ -11,7 +11,7 @@ use rinch_core::dom::mock::MockDomDocument;
 use rinch_core::dom::traits::{DomDocument, DomTree};
 
 use crate::styles::STOP_RENDERING_LINE_AFTER;
-use crate::{CodeEditor, EditorHandle, Selection, blur_all, focus};
+use crate::{CodeEditor, CollaborativeHandle, EditorHandle, Selection, blur_all, focus};
 
 /// A mounted editor and what a test reaches it through.
 struct Mounted {
@@ -141,21 +141,22 @@ fn lines(n: usize) -> String {
 }
 
 #[test]
-fn a_plain_handle_records_nothing_for_publication() {
+fn a_plain_handle_leaves_recording_off() {
     let ed = Mounted::mount("", Signal::new(false));
-    assert!(!ed.handle.is_collaborative());
     assert!(press("a"));
-    assert!(ed.handle.take_local_changes().is_empty());
+    assert_eq!(ed.handle.text(), "a");
+    assert_eq!(ed.handle.has_local_changes(), Some(false));
 }
 
 #[test]
 fn a_collaborative_handle_records_every_local_change() {
-    let ed = Mounted::mount_with("", Signal::new(false), EditorHandle::collaborative());
-    assert!(ed.handle.is_collaborative());
+    let collab = CollaborativeHandle::new();
+    let _ed = Mounted::mount_with("", Signal::new(false), collab.editor());
+    assert!(collab.is_attached(), "the same editor, through Deref");
     assert!(press("a"));
     assert!(press("b"));
-    assert!(!ed.handle.take_local_changes().is_empty());
-    assert!(ed.handle.take_local_changes().is_empty(), "drained");
+    assert!(!collab.take_local_changes().is_empty());
+    assert!(collab.take_local_changes().is_empty(), "drained");
 }
 
 #[test]

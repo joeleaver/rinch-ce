@@ -32,7 +32,7 @@ use std::rc::Rc;
 
 use rinch::core::set_timeout;
 use rinch::prelude::*;
-use rinch_code_editor::{CodeEditor, EditorHandle, RemotePresence, Rgba};
+use rinch_code_editor::{CodeEditor, CollaborativeHandle, EditorHandle, RemotePresence, Rgba};
 use rinch_code_editor_collab::{CollabDoc, PEER_TIMEOUT_MS, SWEEP_MS, SyncSession, User};
 
 /// How often the housekeeping tick runs: presence heartbeats, expiry of peers
@@ -83,7 +83,7 @@ struct Peer {
     /// Protocol state for the one link this peer has. A real application keeps
     /// one of these per connection, and a fresh one on every reconnect.
     session: SyncSession,
-    editor: EditorHandle,
+    editor: CollaborativeHandle,
     /// What the *other* people look like from this peer's seat.
     others: Signal<Vec<RemotePresence>>,
 }
@@ -263,7 +263,7 @@ fn peer(doc: CollabDoc, name: &str, color: &str) -> Peer {
     Peer {
         doc,
         session: SyncSession::new(),
-        editor: EditorHandle::collaborative(),
+        editor: CollaborativeHandle::new(),
         others: Signal::new(Vec::new()),
     }
 }
@@ -275,8 +275,8 @@ fn app() -> NodeHandle {
     let ada = peer(CollabDoc::create(SAMPLE), "Ada", "#30bced");
     let grace = peer(CollabDoc::join(), "Grace", "#6f42c1");
 
-    let (ada_editor, ada_others) = (ada.editor.clone(), ada.others);
-    let (grace_editor, grace_others) = (grace.editor.clone(), grace.others);
+    let (ada_editor, ada_others) = (ada.editor.editor(), ada.others);
+    let (grace_editor, grace_others) = (grace.editor.editor(), grace.others);
 
     let pump = Pump {
         session: Rc::new(RefCell::new(Session {

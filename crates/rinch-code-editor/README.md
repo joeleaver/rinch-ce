@@ -49,8 +49,8 @@ fn Source() -> NodeHandle {
 The line is centred if it was off screen and left where it is otherwise, as
 Monaco's go-to-line does, and a jump asked for straight after mounting waits
 for the first layout. `reveal_line` scrolls without moving the caret. A
-collaborative session uses `EditorHandle::collaborative()` instead, which also
-records this editor's edits for publication.
+collaborative session uses a `CollaborativeHandle` instead, which also records
+this editor's edits for publication and replays a peer's.
 
 ## rinch is a *peer* dependency
 

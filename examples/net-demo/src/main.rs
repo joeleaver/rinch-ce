@@ -39,7 +39,7 @@ use std::rc::Rc;
 use link::Link;
 use rinch::core::set_timeout;
 use rinch::prelude::*;
-use rinch_code_editor::{CodeEditor, EditorHandle, RemotePresence, Rgba};
+use rinch_code_editor::{CodeEditor, CollaborativeHandle, RemotePresence, Rgba};
 use rinch_code_editor_collab::{CollabDoc, HEARTBEAT_MS, SyncSession, User};
 
 /// How often to carry whatever is owed in either direction. Fast enough that a
@@ -94,7 +94,7 @@ struct Session {
     /// need a fresh one at both ends — the protocol cannot resume an old one.
     sync: SyncSession,
     link: Link,
-    editor: EditorHandle,
+    editor: CollaborativeHandle,
     peers: Signal<Vec<RemotePresence>>,
     connected: Signal<bool>,
     /// When the last liveness heartbeat went out.
@@ -316,7 +316,7 @@ fn app() -> NodeHandle {
         .with(|cell| cell.borrow_mut().take())
         .expect("startup state is placed before `run` and taken exactly once");
 
-    let editor = EditorHandle::collaborative();
+    let editor = CollaborativeHandle::new();
     let peers = Signal::new(Vec::new());
     let connected = Signal::new(true);
 
@@ -369,7 +369,7 @@ fn app() -> NodeHandle {
                     text: initial,
                     language: "rust",
                     peers: peers,
-                    handle: Some(editor),
+                    handle: Some(editor.editor()),
                     on_change: move || on_change.run(false),
                 }
             }

@@ -48,8 +48,8 @@
 //!   prop lets an embedder put the caret on a line (`set_cursor_at`, centred if
 //!   it was off screen, the way go-to-line does), reveal a line without moving
 //!   the caret, take focus, and read the text. See [`mod@handle`].
-//! - **Being** a collaborator. An [`EditorHandle::collaborative`] handle also
-//!   lets an embedder replay a peer's edits into this document and collect this
+//! - **Being** a collaborator. A [`CollaborativeHandle`] also lets an
+//!   embedder replay a peer's edits into this document and collect this
 //!   editor's own for publication, and `on_change` tells it when to. The
 //!   collaboration crate is not a dependency of this one and never will be —
 //!   the application is the only place that names both. See [`mod@handle`].
@@ -104,7 +104,7 @@ use rinch::prelude::*;
 use rinch_code_editor_model::{EditorModel, Grid};
 
 pub use focus::blur_all;
-pub use handle::EditorHandle;
+pub use handle::{CollaborativeHandle, EditorHandle};
 
 /// How a collaborator is described to the editor, and the types an embedder
 /// needs to talk to it. Re-exported so wiring a collaborative session needs
@@ -162,7 +162,7 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// `read_only` keeps the whole view — highlighting, scrolling, the caret,
 /// keyboard and mouse selection, copy — and refuses every edit the user can
 /// make: typing, Enter, Backspace, Delete, Tab, cut, paste, undo and redo.
-/// Edits replayed through [`EditorHandle::apply_remote`] still land, because
+/// Edits replayed through [`CollaborativeHandle::apply_remote`] still land, because
 /// they are the embedder's, not the user's (see
 /// [`EditorModel::set_read_only`]). It is a [`Signal`] for the same reason as
 /// `peers`: flipping a pane between viewing and editing is a write to it, with
