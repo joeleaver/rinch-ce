@@ -55,6 +55,10 @@
 //!   the application is the only place that names both. See [`mod@handle`].
 //! - **Read-only.** The `read_only` prop keeps viewing, selecting and copying
 //!   and refuses every edit, switchable without a remount. See [`CodeEditor`].
+//! - **Themes.** The `theme` prop takes an [`EditorTheme`] — dark and light
+//!   built in, switchable without a remount — and every chrome colour reads a
+//!   `--rce-*` CSS custom property first, so an application can match its own
+//!   design tokens. See [`mod@theme`].
 //!
 //! # More than one editor
 //!
@@ -91,20 +95,26 @@ mod render;
 mod reveal;
 mod scroll;
 mod styles;
+mod theme;
 mod view_state;
 
 #[cfg(test)]
 mod component_tests;
+#[cfg(test)]
+mod test_mount;
+#[cfg(test)]
+mod theme_tests;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rinch::core::Effect;
+use rinch::core::{Effect, untracked};
 use rinch::prelude::*;
 use rinch_code_editor_model::{EditorModel, Grid};
 
 pub use focus::blur_all;
 pub use handle::{CollaborativeHandle, EditorHandle};
+pub use theme::{Chrome, EditorTheme};
 
 /// How a collaborator is described to the editor, and the types an embedder
 /// needs to talk to it. Re-exported so wiring a collaborative session needs
@@ -120,8 +130,8 @@ pub use rinch_code_editor_model::{Change, RemotePresence, Rgba, Selection, Splic
 use presence::{ChipClock, remote_carets, remote_chips, remote_dots, remote_rects};
 use render::{gutter_rows, selection_rects, text_rows};
 use styles::{
-    EDITOR_STYLE, LINE_HEIGHT, PROBE_LEN, PROBE_STYLE, STOP_RENDERING_LINE_AFTER, TAB_SIZE,
-    VIEW_STYLE, caret_style, current_line_style, gutter_scroll_style, gutter_style, layers_style,
+    LINE_HEIGHT, PROBE_LEN, PROBE_STYLE, STOP_RENDERING_LINE_AFTER, TAB_SIZE, VIEW_STYLE,
+    caret_style, current_line_style, editor_style, gutter_scroll_style, gutter_style, layers_style,
     line_style, number_style, remote_caret_style, remote_chip_style, remote_dot_style,
     remote_sel_rect_style, sel_rect_style,
 };
@@ -172,6 +182,14 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// gives up the keyboard as it does, so the next control gets the keys. The editor
 /// says so to assistive technology with `aria-readonly`. Leaving it out gives
 /// an editable editor.
+///
+/// `theme` sets the colours: syntax tokens and the chrome around them
+/// ([`EditorTheme`]; [`EditorTheme::dark`], the default, or
+/// [`EditorTheme::light`]). It is a [`Signal`], so following an application's
+/// light/dark switch is a write to it, with no remount. Each chrome colour can
+/// also be overridden from an ancestor with a CSS custom property such as
+/// `--rce-background`, to match an application's own design tokens exactly;
+/// [`mod@theme`] lists them.
 #[component]
 pub fn CodeEditor(
     text: String,
@@ -180,19 +198,17 @@ pub fn CodeEditor(
     on_change: Callback,
     handle: Option<EditorHandle>,
     read_only: Signal<bool>,
+    theme: Signal<EditorTheme>,
 ) -> NodeHandle {
     // This editor's identity among all the mounted ones, taken before the input
     // context that carries it. See [`mod@focus`] for what it is for.
     let editor_id = focus::EditorId::next();
 
-    // Build the theme, read the default foreground off it (the fallback colour for
-    // an unstyled token), then hand the theme to the highlighter it colours through.
-    let theme = highlight::dark_theme();
-    let default_color = theme
-        .color(theme.default_metadata().foreground())
-        .map(|c| c.to_css())
-        .unwrap_or_else(|| "#d4d4d4".to_string());
-    let highlighter = highlight::make_highlighter(&language, theme);
+    // The highlighter starts with the theme's token colours. Read untracked: a
+    // component body can run inside its parent's effect, which must not come to
+    // depend on this editor's theme.
+    let tokens = untracked(|| theme.with(|t| t.tokens.clone()));
+    let highlighter = highlight::make_highlighter(&language, tokens);
 
     // The one owner of the document. `RefCell` because the keyboard interceptor
     // and the render effects both reach it; `Rc` because they outlive this call.
@@ -208,6 +224,20 @@ pub fn CodeEditor(
         move || {
             let on = read_only.get();
             model.borrow_mut().set_read_only(on);
+        }
+    });
+
+    // Keep the highlighter on the theme prop's token colours. Like the
+    // read-only effect it writes no signal, only the model; the text rows read
+    // `theme` too, and are registered after this, so rinch (which runs effects
+    // in registration order) re-themes the model before they re-read the
+    // tokens. The chrome needs nothing here: it is CSS custom properties on the
+    // root, whose style reads the theme directly.
+    Effect::new({
+        let model = model.clone();
+        move || {
+            let tokens = theme.with(|t| t.tokens.clone());
+            model.borrow_mut().set_theme(tokens);
         }
     });
 
@@ -451,7 +481,7 @@ pub fn CodeEditor(
             }
 
             // Text rows (z 2) — visible slice only.
-            for line in text_rows(version, visible, &model, &default_color, stop_after) {
+            for line in text_rows(version, visible, &model, theme, stop_after) {
                 div {
                     key: line.number,
                     style: line_style(line.top),
@@ -546,7 +576,7 @@ pub fn CodeEditor(
 
     rsx! {
         div {
-            style: EDITOR_STYLE,
+            style: { move || editor_style(&theme.with(EditorTheme::default_properties)) },
             role: "textbox",
             "aria-multiline": "true",
             "aria-readonly": { move || if read_only.get() { "true" } else { "false" } },

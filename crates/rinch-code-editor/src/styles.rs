@@ -11,6 +11,7 @@
 //! the per-node functions collapse to class names and the constants become CSS
 //! custom properties; the structure does not change.
 
+use crate::theme::var;
 use rinch_code_editor_model::Rgba;
 
 /// Line box height in pixels. We own this (it is the CSS `line-height` below), so
@@ -93,10 +94,18 @@ pub(crate) const PROBE_LEN: usize = 10;
 /// at 14px); the real value snaps in on the first layout pass.
 pub(crate) const FALLBACK_CELL_WIDTH: f32 = 8.4;
 
-pub(crate) const EDITOR_STYLE: &str = "position:relative; display:flex; width:100%; height:100%; \
-    overflow:hidden; background:#1e1e1e; color:#d4d4d4; \
-    font-family:'DejaVu Sans Mono','Cascadia Mono',monospace; font-size:14px; \
-    line-height:20px; font-variant-ligatures:none;";
+/// The editor root. `defaults` is the theme's `--rce-default-*` declarations
+/// (see [`mod@crate::theme`]), which every chrome colour below falls back to.
+pub(crate) fn editor_style(defaults: &str) -> String {
+    format!(
+        "{defaults} position:relative; display:flex; width:100%; height:100%; \
+         overflow:hidden; background:{}; color:{}; \
+         font-family:'DejaVu Sans Mono','Cascadia Mono',monospace; font-size:14px; \
+         line-height:20px; font-variant-ligatures:none;",
+        var::BACKGROUND,
+        var::FOREGROUND,
+    )
+}
 
 pub(crate) const VIEW_STYLE: &str = "position:relative; flex:1 1 auto; overflow:auto;";
 
@@ -109,7 +118,8 @@ pub(crate) const PROBE_STYLE: &str = "position:absolute; top:0; left:-9999px; \
 pub(crate) fn gutter_style() -> String {
     format!(
         "flex:0 0 {GUTTER_WIDTH}px; position:relative; overflow:hidden; \
-         user-select:none; background:#1e1e1e;"
+         user-select:none; background:{};",
+        var::GUTTER_BACKGROUND,
     )
 }
 
@@ -138,7 +148,8 @@ pub(crate) fn gutter_scroll_style(scroll_top: f64, content_h: f32) -> String {
 pub(crate) fn number_style(top: f32) -> String {
     format!(
         "position:absolute; right:12px; top:{top}px; height:{LINE_HEIGHT}px; \
-         color:#6e7681; text-align:right;"
+         color:{}; text-align:right;",
+        var::LINE_NUMBER,
     )
 }
 
@@ -179,14 +190,14 @@ pub(crate) fn seg_style(color: &str) -> String {
 /// [`STOP_RENDERING_LINE_AFTER`] — Monaco's `.mtkoverflow`, which it styles as
 /// a button because clicking it is what lifts the cap.
 ///
-/// The colours are adapted rather than ported: Monaco's rule is written in
-/// terms of `--vscode-button-background` and friends, and this editor has no
-/// theme-token system to resolve those against yet. When one lands, this is a
-/// token lookup like any other.
+/// Monaco writes its rule in terms of `--vscode-button-background` and
+/// `--vscode-button-foreground`; here they are the theme's overflow colours.
 pub(crate) fn overflow_seg_style() -> String {
     format!(
-        "background:#0e639c; color:#ffffff; border-radius:2px; padding:0 4px; \
-         margin-left:{TEXT_PAD_LEFT}px; cursor:pointer;"
+        "background:{}; color:{}; border-radius:2px; padding:0 4px; \
+         margin-left:{TEXT_PAD_LEFT}px; cursor:pointer;",
+        var::OVERFLOW_BACKGROUND,
+        var::OVERFLOW_FOREGROUND,
     )
 }
 
@@ -200,8 +211,9 @@ pub(crate) fn line_style(top: f32) -> String {
 pub(crate) fn current_line_style(line: usize) -> String {
     format!(
         "position:absolute; z-index:0; left:0; right:0; top:{}px; \
-         height:{LINE_HEIGHT}px; background:#2a2d2e;",
-        line as f32 * LINE_HEIGHT
+         height:{LINE_HEIGHT}px; background:{};",
+        line as f32 * LINE_HEIGHT,
+        var::CURRENT_LINE,
     )
 }
 
@@ -210,10 +222,11 @@ pub(crate) fn current_line_style(line: usize) -> String {
 pub(crate) fn sel_rect_style(line: usize, start_vcol: usize, end_vcol: usize, cw: f32) -> String {
     format!(
         "position:absolute; z-index:1; top:{}px; left:{}px; width:{}px; \
-         height:{LINE_HEIGHT}px; background:#264f78;",
+         height:{LINE_HEIGHT}px; background:{};",
         line as f32 * LINE_HEIGHT,
         TEXT_PAD_LEFT + start_vcol as f32 * cw,
         (end_vcol - start_vcol) as f32 * cw,
+        var::SELECTION,
     )
 }
 
@@ -223,9 +236,10 @@ pub(crate) fn sel_rect_style(line: usize, start_vcol: usize, end_vcol: usize, cw
 pub(crate) fn caret_style(line: usize, vcol: usize, cw: f32, shown: bool) -> String {
     format!(
         "position:absolute; z-index:3; width:{CARET_WIDTH}px; height:{LINE_HEIGHT}px; \
-         top:{}px; left:{}px; background:#aeafad;{}",
+         top:{}px; left:{}px; background:{};{}",
         line as f32 * LINE_HEIGHT,
         TEXT_PAD_LEFT + vcol as f32 * cw,
+        var::CARET,
         if shown { "" } else { " display:none;" },
     )
 }

@@ -19,10 +19,10 @@ use rinch_code_editor_model::{EditorModel, Grid, PlainHighlighter};
 use rinch_core::dom::mock::MockDomDocument;
 
 use super::{EditorId, deregister, focus, register};
-use crate::highlight::dark_theme;
 use crate::input::InputCtx;
 use crate::mouse::ClickCounter;
 use crate::styles::LINE_HEIGHT;
+use crate::theme::dark_tokens as dark_theme;
 
 /// One mounted editor: its scope (disposing it is the unmount) and its model.
 struct Mounted {

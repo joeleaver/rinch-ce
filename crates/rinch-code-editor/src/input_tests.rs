@@ -10,8 +10,8 @@ use rinch::core::{KeyEventData, KeyEventKind};
 use rinch_code_editor_model::{EditorModel, Grid, PlainHighlighter};
 
 use super::apply;
-use crate::highlight::dark_theme;
 use crate::styles::LINE_HEIGHT;
+use crate::theme::dark_tokens as dark_theme;
 
 fn model() -> EditorModel {
     EditorModel::from_text("ab", Box::new(PlainHighlighter::new(dark_theme())))

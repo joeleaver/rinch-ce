@@ -52,6 +52,32 @@ for the first layout. `reveal_line` scrolls without moving the caret. A
 collaborative session uses a `CollaborativeHandle` instead, which also records
 this editor's edits for publication and replays a peer's.
 
+### Colours: light, dark, or yours
+
+The `theme` prop takes an `EditorTheme`: `EditorTheme::dark()` (VS Code's
+Dark+, the default) or `EditorTheme::light()` (Light+), or one of your own. It
+is a signal, so following the application's light/dark switch is a write to it,
+with no remount:
+
+```rust
+let theme = Signal::new(EditorTheme::light());
+rsx! { CodeEditor { text: "fn main() {}", language: "rust", theme: theme } }
+// later, from an event handler:
+theme.set(EditorTheme::dark());
+```
+
+Every chrome colour also reads a CSS custom property first, so you can match
+your own design tokens from any ancestor without a theme at all:
+
+```css
+.my-pane { --rce-background: var(--app-surface); --rce-selection: var(--app-accent-muted); }
+```
+
+The properties are `--rce-background`, `--rce-foreground`,
+`--rce-gutter-background`, `--rce-line-number`, `--rce-current-line`,
+`--rce-selection`, `--rce-caret`, `--rce-overflow-background` and
+`--rce-overflow-foreground`. Token colours come only from the theme.
+
 ## rinch is a *peer* dependency
 
 This crate depends on `rinch`, and your application depends on `rinch` too.
