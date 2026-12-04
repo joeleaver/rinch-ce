@@ -136,8 +136,9 @@ impl EditorHandle {
     /// the user should be able to type there straight away, as Monaco's
     /// `setPosition` leaves focus to `editor.focus()`.
     ///
-    /// Safe straight after mounting: a reveal asked for before the editor has
-    /// been laid out is held until it has.
+    /// Fine to call from the handler that mounted the editor: a reveal asked
+    /// for before the editor has been laid out is held until it has. (Not from
+    /// the mounting component's body, which may be running inside an effect.)
     pub fn set_cursor(&self, offset: usize) {
         self.place(|m| m.len_chars().min(offset));
     }

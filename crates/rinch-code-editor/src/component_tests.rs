@@ -260,3 +260,16 @@ fn a_detached_handle_ignores_every_control() {
     assert_eq!(handle.primary_selection(), None);
     assert_eq!(handle.text(), "");
 }
+
+#[test]
+fn unmounting_stops_a_reveal_still_waiting_for_layout() {
+    use rinch_core::timer::virtual_time;
+    virtual_time::install();
+    let ed = Mounted::mount(&lines(100), Signal::new(false));
+    ed.handle.reveal_line(80);
+    assert!(ed.handle.reveal_pending());
+    drop(ed);
+    let left = virtual_time::take_due(std::time::Duration::from_secs(60), u64::MAX);
+    virtual_time::uninstall();
+    assert_eq!(left, None, "no retry timer outlives the editor");
+}

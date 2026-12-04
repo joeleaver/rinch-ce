@@ -10,7 +10,7 @@ use rinch_code_editor_model::{EditorModel, PlainHighlighter};
 use rinch_core::dom::mock::MockDomDocument;
 use rinch_core::timer::{fire_timeout, virtual_time};
 
-use super::{RETRY_MS, Revealer};
+use super::{MAX_RETRY_MS, RETRY_MS, Revealer};
 use crate::highlight::dark_theme;
 use crate::styles::LINE_HEIGHT;
 
@@ -124,9 +124,25 @@ fn a_reveal_before_layout_waits_for_it() {
     assert!(rig.revealer.is_pending(), "still no layout, still waiting");
 
     rig.lay_out();
-    rig.advance(u64::from(RETRY_MS));
+    rig.advance(u64::from(MAX_RETRY_MS));
     assert!(!rig.revealer.is_pending());
     assert_eq!(rig.scroll_top.get(), 910.0);
+}
+
+#[test]
+fn a_reveal_that_keeps_missing_backs_off() {
+    let rig = Rig::new();
+    rig.revealer.reveal_line(50);
+    // First retry a frame on, then each wait doubles: 16, 32, 64, 128, 256,
+    // then 500 for good. Ten seconds hidden is a few dozen tries, not 600.
+    let mut tries = 0;
+    let until = Duration::from_secs(10);
+    while let Some(id) = virtual_time::take_due(until, u64::MAX) {
+        tries += 1;
+        fire_timeout(id);
+    }
+    assert!(rig.revealer.is_pending());
+    assert!((20..=30).contains(&tries), "{tries} tries in ten seconds");
 }
 
 #[test]
@@ -182,7 +198,7 @@ fn a_caret_reveal_centres_its_line_then_follows_the_column() {
     assert!(rig.caret_reveals.borrow().is_empty());
 
     rig.lay_out();
-    rig.advance(u64::from(RETRY_MS));
+    rig.advance(u64::from(MAX_RETRY_MS));
     // Line 60's middle (1210) at the viewport's middle.
     assert_eq!(rig.scroll_top.get(), 1110.0);
     assert_eq!(

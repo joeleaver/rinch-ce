@@ -19,7 +19,8 @@
 //! `onscroll`, stranding the `scroll_top` mirror (see [`mod@crate::scroll`]).
 //! So a reveal that cannot run yet is **parked**, and retried from a timer —
 //! the same safe, top-level context the blinker ticks in — until the viewport
-//! has been laid out. Only the latest request is kept: a second reveal, or any
+//! has been laid out, backing off from a frame to half a second while it
+//! stays unlaid-out. Only the latest request is kept: a second reveal, or any
 //! caret move by the user, replaces or cancels the parked one, because the
 //! user has since gone somewhere else. Unmounting stops the retries.
 //!
@@ -29,7 +30,8 @@
 //! [`mod@crate::view_state`]). It costs one `client_height` read per tick and
 //! only exists while a request is parked, which in practice is the one frame
 //! between mount and layout; an editor that is mounted but hidden
-//! (`display:none`) keeps its request parked until it is shown.
+//! (`display:none`) keeps its request parked until it is shown, polling at the
+//! backed-off rate.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -40,8 +42,15 @@ use rinch_code_editor_model::EditorModel;
 use crate::render;
 use crate::styles::LINE_HEIGHT;
 
-/// How long a parked reveal waits before trying again, in milliseconds.
+/// How long a parked reveal first waits before trying again, in milliseconds:
+/// about a frame, because the usual wait is the one frame between mount and
+/// layout.
 const RETRY_MS: u32 = 16;
+
+/// The longest a parked reveal waits between tries. Each miss doubles the wait
+/// up to this, so an editor kept hidden (`display:none`, a background tab)
+/// with a reveal parked costs a measurement twice a second, not sixty times.
+const MAX_RETRY_MS: u32 = 500;
 
 /// What a parked request will do once the viewport has a size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +157,7 @@ impl Revealer {
         }
         if !self.try_now(target) {
             self.pending.set(Some(target));
-            self.arm();
+            self.arm(RETRY_MS);
         }
     }
 
@@ -183,9 +192,9 @@ impl Revealer {
         true
     }
 
-    fn arm(self: &Rc<Self>) {
+    fn arm(self: &Rc<Self>, delay: u32) {
         let this = Rc::clone(self);
-        let handle = set_timeout(RETRY_MS, move || {
+        let handle = set_timeout(delay, move || {
             this.timer.borrow_mut().take();
             if this.dead.get() {
                 return;
@@ -196,7 +205,7 @@ impl Revealer {
             if this.try_now(target) {
                 this.pending.set(None);
             } else {
-                this.arm();
+                this.arm((delay * 2).min(MAX_RETRY_MS));
             }
         });
         *self.timer.borrow_mut() = Some(handle);
