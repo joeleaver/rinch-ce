@@ -268,7 +268,7 @@ fn typing_after_a_remount_is_a_new_undo_step() {
     let ed = showing(&a);
     assert!(press("a"));
     drop(ed);
-    let ed = showing(&a);
+    let _ed = showing(&a);
     assert!(press("b"));
     assert!(press_ctrl("z"));
     assert_eq!(a.text(), "a");
