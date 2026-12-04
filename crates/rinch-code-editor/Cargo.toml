@@ -9,8 +9,8 @@ description = "A Monaco-parity code editor component for the rinch GUI framework
 [dependencies]
 # rinch is a PEER dependency: default-features off, no backend. The editor links
 # no renderer or windowing of its own — the consuming application chooses
-# `desktop`/`gpu` or brings `rinch-web`, and owns the `[patch.crates-io]` block
-# rinch's desktop build needs. See README.md ("rinch is a peer dependency").
+# `desktop`/`gpu` or brings `rinch-web`, and names the same rinch rev as this
+# workspace. See README.md ("rinch is a peer dependency").
 # The facade re-exports `rinch::core` (= rinch-core) and the `rsx!`/`component`
 # macros unconditionally, so `rsx!` resolves with no shim and no backend feature.
 # `clipboard` is the one facade feature the editor turns on itself: Ctrl+X/C/V

@@ -48,7 +48,9 @@ rinch = { git = "https://github.com/joeleaver/rinch", rev = "<the rinch rev rinc
 Your application and this crate **must resolve to the same `rinch`** — same
 source, same commit — or Cargo treats them as two different crates and a
 `rinch::Signal` from one is not the same type as from the other. Naming the
-same rev is what makes Cargo unify them into one; a `branch` and a `rev` of the
+same rev is what makes Cargo unify them into one. Copy the **full 40-character
+hash** exactly: Cargo compares the rev as written, so an abbreviated hash of the
+same commit is still a second source. A `branch` and a `rev` of the
 same repository are two sources, and Cargo refuses a `[patch]` that would point
 one at the other. So when you bump rinch, move to a rinch-ce commit that pins
 the rinch rev you bump to (or send the bump here first). If you see

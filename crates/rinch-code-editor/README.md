@@ -36,7 +36,9 @@ the other. So:
 
 - **We pin `rinch` by git rev, and your application names the same rev.**
   rinch is not on crates.io, so there is no version range to share; the rev
-  printed in this repository's root `Cargo.toml` is the one to use. A
+  printed in this repository's root `Cargo.toml` is the one to use, as the
+  full 40-character hash (Cargo compares revs as written, so an abbreviated
+  hash of the same commit is a second source). A
   `branch = "main"` and a `rev` of the same repository are two sources to Cargo,
   and Cargo will not `[patch]` one into the other (a patch must point to a
   different source), so matching the rev is the way to one instance. When you

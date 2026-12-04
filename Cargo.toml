@@ -51,8 +51,10 @@ rinch-code-editor-collab = { path = "crates/rinch-code-editor-collab" }
 #
 # Bump it as rinch moves, by PR, in step with `examples/code-editor-web`
 # (which repeats it, being outside this workspace); the README says how a
-# consumer follows. `578b6b8a2` is rinch `main` of 2026-12-03; the commits after
-# it, to 3cc647ba4, only reorganize rinch-web's browser tests.
+# consumer follows: with the full 40-character hash, copied exactly, because
+# Cargo compares the rev as written and an abbreviated one is another source.
+# The rev is rinch `main` of 2026-12-03; the commits after it, to 3cc647ba4,
+# change rinch's tests, docs and CI but no library code.
 #
 # To build against a local rinch working tree instead — testing an unmerged
 # rinch branch, say — use a `[patch]` in `.cargo/config.toml`; that file is
