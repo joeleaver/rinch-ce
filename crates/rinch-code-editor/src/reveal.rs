@@ -84,6 +84,34 @@ pub(crate) fn center_if_outside(
     Some(centred.clamp(0.0, max))
 }
 
+/// The view a document arrived with — the offsets a restore asked for — while
+/// the viewport has not been put there yet. Until then the live scroll still
+/// holds whatever was shown before, so this, not the live scroll, is where
+/// the document is: a switch or unmount saves it. A later reveal replacing
+/// the parked restore does not clear it, for the same reason.
+///
+/// It is cleared the moment the viewport is known to be live: anything run
+/// against a laid-out viewport, a user action while laid out, and any scroll
+/// the user makes — which is why it is shared, `Rc`, with the scroll
+/// container's `onscroll` handler, built before the [`Revealer`].
+#[derive(Clone, Default)]
+pub(crate) struct UnappliedView(Rc<Cell<Option<(f64, f64)>>>);
+
+impl UnappliedView {
+    pub(crate) fn get(&self) -> Option<(f64, f64)> {
+        self.0.get()
+    }
+
+    fn set(&self, top: f64, left: f64) {
+        self.0.set(Some((top, left)));
+    }
+
+    /// The viewport is live: its own scroll is the document's from now on.
+    pub(crate) fn clear(&self) {
+        self.0.set(None);
+    }
+}
+
 /// One editor's embedder-driven reveals. Shared `Rc` between the
 /// [`EditorHandle`](crate::EditorHandle) that asks, the input path that
 /// cancels, and the timer that retries.
@@ -101,10 +129,8 @@ pub(crate) struct Revealer {
     reveal_caret: Rc<dyn Fn(bool)>,
     pending: Cell<Option<Target>>,
     /// The offsets a restore asked for that the viewport has not been put at
-    /// yet: set when a restore parks, cleared once anything has run against
-    /// a laid-out viewport. A later reveal replacing a parked restore does
-    /// not clear it, because the live scroll still is not this document's.
-    unapplied: Cell<Option<(f64, f64)>>,
+    /// yet. See [`UnappliedView`].
+    unapplied: UnappliedView,
     timer: RefCell<Option<TimeoutHandle>>,
     /// Set on unmount, so a parked callback does not re-arm.
     dead: Cell<bool>,
@@ -118,6 +144,7 @@ impl Revealer {
         scroll_top: Signal<f64>,
         content_w: Memo<f32>,
         reveal_caret: Rc<dyn Fn(bool)>,
+        unapplied: UnappliedView,
     ) -> Rc<Self> {
         Rc::new(Self {
             view,
@@ -127,7 +154,7 @@ impl Revealer {
             content_w,
             reveal_caret,
             pending: Cell::new(None),
-            unapplied: Cell::new(None),
+            unapplied,
             timer: RefCell::new(None),
             dead: Cell::new(false),
         })
@@ -164,12 +191,17 @@ impl Revealer {
             return;
         }
         self.pending.set(Some(Target::Offsets { top, left }));
-        self.unapplied.set(Some((top, left)));
+        self.unapplied.set(top, left);
         self.arm(RETRY_MS);
     }
 
-    /// Forget any parked request: the user has moved since it was made.
+    /// Forget any parked request: the user has moved since it was made. If
+    /// the viewport is laid out, what the user is looking at — not a restore
+    /// that never ran — is now where the document is.
     pub(crate) fn cancel(&self) {
+        if (self.measure)() > 0.0 {
+            self.unapplied.clear();
+        }
         self.pending.set(None);
         if let Some(h) = self.timer.borrow_mut().take() {
             clear_timeout(h);
@@ -180,7 +212,7 @@ impl Revealer {
     /// different document is being shown.
     pub(crate) fn clear(&self) {
         self.cancel();
-        self.unapplied.set(None);
+        self.unapplied.clear();
     }
 
     /// Stop for good, on unmount. What [`unapplied_offsets`] says is kept, so
@@ -226,7 +258,7 @@ impl Revealer {
         if !self.try_now(target) {
             self.pending.set(Some(target));
             if let Target::Offsets { top, left } = target {
-                self.unapplied.set(Some((top, left)));
+                self.unapplied.set(top, left);
             }
             self.arm(RETRY_MS);
         }
@@ -242,7 +274,7 @@ impl Revealer {
             return false;
         }
         // Laid out: from here on the live scroll is the document's own.
-        self.unapplied.set(None);
+        self.unapplied.clear();
         if let Target::Offsets { top, left } = target {
             self.scroll_to(viewport, top, left);
             return true;

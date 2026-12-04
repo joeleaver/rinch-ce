@@ -248,7 +248,8 @@ pub fn CodeEditor(
     // The scroll container, whose `onscroll` feeds `scroll_top`, and the probe
     // that measures one monospace cell. Built by hand because the render needs
     // handles to both; see [`scroll::container`] and [`view_state::probe`].
-    let view = scroll::container(__scope, scroll_top);
+    let unapplied = reveal::UnappliedView::default();
+    let view = scroll::container(__scope, scroll_top, unapplied.clone());
     let probe = view_state::probe(__scope);
 
     // Everything the render derives from the document and the scroll position,
@@ -307,6 +308,7 @@ pub fn CodeEditor(
         scroll_top,
         content_w,
         reveal_and_clamp.clone(),
+        unapplied,
     );
     __scope.on_cleanup({
         let revealer = revealer.clone();

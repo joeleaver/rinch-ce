@@ -164,6 +164,36 @@ fn a_go_to_line_before_the_layout_does_not_lose_the_documents_scroll() {
     assert_eq!(b.saved_scroll_top(), Some(0.0), "not a's 600");
 }
 
+/// Scroll the editor's viewport as the user would: through its `onscroll`.
+fn user_scrolls(ed: &Mounted, top: f64) {
+    fn find(node: &rinch::core::NodeHandle) -> Option<usize> {
+        if let Some(id) = node.get_attribute("data-onscroll") {
+            return id.parse().ok();
+        }
+        node.children().iter().find_map(find)
+    }
+    let id = find(&ed.root).expect("the scroll container has an onscroll");
+    assert!(rinch_core::events::dispatch_scroll_event(
+        rinch_core::events::EventHandlerId(id),
+        rinch_core::events::ScrollEvent::new(top, 0.0),
+    ));
+}
+
+#[test]
+fn a_user_scroll_makes_the_viewports_offset_the_documents() {
+    // The mock never lays out, so b's restore to 0 stays parked; the user
+    // scrolling shows the viewport is live, and where they scrolled to is
+    // where b is.
+    let a = EditorDocument::new(&lines(100), "");
+    let b = EditorDocument::new(&lines(100), "");
+    let ed = showing(&a);
+    ed.handle.scroll_top_signal().expect("mounted").set(600.0);
+    ed.handle.set_document(&b);
+    user_scrolls(&ed, 1200.0);
+    ed.handle.set_document(&a);
+    assert_eq!(b.saved_scroll_top(), Some(1200.0));
+}
+
 #[test]
 fn a_document_shown_from_the_top_on_an_unscrolled_editor_needs_no_restore() {
     let a = EditorDocument::new("alpha", "");

@@ -10,7 +10,7 @@ use rinch_code_editor_model::{EditorModel, PlainHighlighter};
 use rinch_core::dom::mock::MockDomDocument;
 use rinch_core::timer::{fire_timeout, virtual_time};
 
-use super::{MAX_RETRY_MS, RETRY_MS, Revealer};
+use super::{MAX_RETRY_MS, RETRY_MS, Revealer, UnappliedView};
 use crate::styles::LINE_HEIGHT;
 use crate::theme::dark_tokens as dark_theme;
 
@@ -49,6 +49,7 @@ impl Rig {
                 let calls = caret_reveals.clone();
                 move |minimal| calls.borrow_mut().push(minimal)
             }),
+            UnappliedView::default(),
         );
         Self {
             revealer,
@@ -293,4 +294,51 @@ fn a_stopped_revealer_parks_no_restore() {
     rig.revealer.stop();
     rig.revealer.restore_later(600.0, 0.0);
     assert!(!rig.revealer.is_pending());
+}
+
+// ---- the view a document arrived with, until the viewport is live ----------
+
+#[test]
+fn a_parked_restore_is_the_documents_view_until_it_runs() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
+    rig.lay_out();
+    rig.advance(u64::from(RETRY_MS));
+    assert_eq!(rig.revealer.unapplied_offsets(), None, "it ran");
+}
+
+#[test]
+fn a_reveal_replacing_a_parked_restore_keeps_the_documents_view() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.reveal_line(50);
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
+}
+
+#[test]
+fn a_user_action_before_any_layout_keeps_the_documents_view() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.cancel();
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
+}
+
+#[test]
+fn a_user_action_on_a_laid_out_viewport_makes_its_scroll_the_documents() {
+    // Laid out, but the retry has not fired yet: the user acts on what they
+    // see, which from then on is where the document is.
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.lay_out();
+    rig.revealer.cancel();
+    assert_eq!(rig.revealer.unapplied_offsets(), None);
+}
+
+#[test]
+fn stopping_keeps_the_documents_view_for_unmount_to_save() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.stop();
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
 }
