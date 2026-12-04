@@ -1,0 +1,274 @@
+//! Scrolling to a place the embedder names: a go-to-line, a jump to a
+//! diagnostic, a reveal for a peek.
+//!
+//! The caret-following reveal in [`mod@crate::scroll`] is *minimal*: it scrolls
+//! just far enough to bring the caret back. That is right when the caret walks
+//! off the edge under your own keystrokes, and wrong for a jump, where the
+//! target is usually far away and landing it on the viewport's bottom row
+//! leaves you no context below it. A jump centres the line instead, and only
+//! when it is outside the viewport — Monaco's
+//! `revealLineInCenterIfOutsideViewport`, which is also what its go-to-line and
+//! "go to problem" use.
+//!
+//! # A reveal can arrive before the editor has a size
+//!
+//! An embedder often places the caret right after mounting — open the file,
+//! then put the caret on the error's line. Until the first layout the viewport
+//! measures 0, and there is no position to compute: centring needs the height,
+//! and a scroll offset written now would be clamped by rinch's layout with no
+//! `onscroll`, stranding the `scroll_top` mirror (see [`mod@crate::scroll`]).
+//! So a reveal that cannot run yet is **parked**, and retried from a timer —
+//! the same safe, top-level context the blinker ticks in — until the viewport
+//! has been laid out, backing off from a frame to half a second while it
+//! stays unlaid-out. Only the latest request is kept: a second reveal, or any
+//! caret move by the user, replaces or cancels the parked one, because the
+//! user has since gone somewhere else. Unmounting stops the retries.
+//!
+//! The retry is a poll, and it is one on purpose: rinch fires nothing when an
+//! element is first laid out that is safe to scroll from (a bounds-signal
+//! subscriber runs inside paint, where a signal write panics — see
+//! [`mod@crate::view_state`]). It costs one `client_height` read per tick and
+//! only exists while a request is parked, which in practice is the one frame
+//! between mount and layout; an editor that is mounted but hidden
+//! (`display:none`) keeps its request parked until it is shown, polling at the
+//! backed-off rate.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use rinch::core::{NodeHandle, Signal, TimeoutHandle, clear_timeout, set_timeout};
+use rinch_code_editor_model::EditorModel;
+
+use crate::render;
+use crate::styles::LINE_HEIGHT;
+
+/// How long a parked reveal first waits before trying again, in milliseconds:
+/// about a frame, because the usual wait is the one frame between mount and
+/// layout.
+const RETRY_MS: u32 = 16;
+
+/// The longest a parked reveal waits between tries. Each miss doubles the wait
+/// up to this, so an editor kept hidden (`display:none`, a background tab)
+/// with a reveal parked costs a measurement twice a second, not sixty times.
+const MAX_RETRY_MS: u32 = 500;
+
+/// What a parked request will do once the viewport has a size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    /// Centre this line if it is outside the viewport; leave the caret alone.
+    Line(usize),
+    /// Centre the primary caret's line if it is outside the viewport, then
+    /// bring its column into view as a keyboard move would.
+    Caret,
+}
+
+/// The scroll offset that centres `line`, or `None` when the line is already
+/// entirely inside the viewport. Clamped into the document's scroll range.
+pub(crate) fn center_if_outside(
+    scroll_top: f32,
+    viewport: f32,
+    content: f32,
+    line: usize,
+) -> Option<f32> {
+    let top = line as f32 * LINE_HEIGHT;
+    let bottom = top + LINE_HEIGHT;
+    if top >= scroll_top && bottom <= scroll_top + viewport {
+        return None;
+    }
+    let centred = top + LINE_HEIGHT / 2.0 - viewport / 2.0;
+    let max = (content - viewport).max(0.0);
+    Some(centred.clamp(0.0, max))
+}
+
+/// One editor's embedder-driven reveals. Shared `Rc` between the
+/// [`EditorHandle`](crate::EditorHandle) that asks, the input path that
+/// cancels, and the timer that retries.
+pub(crate) struct Revealer {
+    view: NodeHandle,
+    /// The viewport's height, `0` until it has been laid out. A closure over
+    /// `view.client_height()` in the component; tests stand in a layout.
+    measure: Box<dyn Fn() -> f32>,
+    model: Rc<RefCell<EditorModel>>,
+    scroll_top: Signal<f64>,
+    /// The caret-following reveal, for the horizontal half of a caret jump.
+    reveal_caret: Rc<dyn Fn(bool)>,
+    pending: Cell<Option<Target>>,
+    timer: RefCell<Option<TimeoutHandle>>,
+    /// Set on unmount, so a parked callback does not re-arm.
+    dead: Cell<bool>,
+}
+
+impl Revealer {
+    pub(crate) fn new(
+        view: NodeHandle,
+        measure: Box<dyn Fn() -> f32>,
+        model: Rc<RefCell<EditorModel>>,
+        scroll_top: Signal<f64>,
+        reveal_caret: Rc<dyn Fn(bool)>,
+    ) -> Rc<Self> {
+        Rc::new(Self {
+            view,
+            measure,
+            model,
+            scroll_top,
+            reveal_caret,
+            pending: Cell::new(None),
+            timer: RefCell::new(None),
+            dead: Cell::new(false),
+        })
+    }
+
+    /// Bring `line` into view, centred if it was outside, without moving the
+    /// caret. Parks the request if the viewport has not been laid out yet.
+    pub(crate) fn reveal_line(self: &Rc<Self>, line: usize) {
+        self.request(Target::Line(line));
+    }
+
+    /// Bring the primary caret into view, its line centred if it was outside.
+    /// Parks the request if the viewport has not been laid out yet.
+    pub(crate) fn reveal_caret(self: &Rc<Self>) {
+        self.request(Target::Caret);
+    }
+
+    /// Forget any parked request: the user has moved since it was made.
+    pub(crate) fn cancel(&self) {
+        self.pending.set(None);
+        if let Some(h) = self.timer.borrow_mut().take() {
+            clear_timeout(h);
+        }
+    }
+
+    /// Stop for good, on unmount.
+    pub(crate) fn stop(&self) {
+        self.dead.set(true);
+        self.cancel();
+    }
+
+    /// Whether a request is parked, waiting for a layout.
+    #[cfg(test)]
+    pub(crate) fn is_pending(&self) -> bool {
+        self.pending.get().is_some()
+    }
+
+    fn request(self: &Rc<Self>, target: Target) {
+        self.cancel();
+        if self.dead.get() {
+            return;
+        }
+        if !self.try_now(target) {
+            self.pending.set(Some(target));
+            self.arm(RETRY_MS);
+        }
+    }
+
+    /// Run `target` if the viewport has a size. Returns whether it ran.
+    ///
+    /// Call only from an event handler or a timer callback: it writes
+    /// `scroll_top`, whose subscribers flush synchronously.
+    fn try_now(&self, target: Target) -> bool {
+        let viewport = (self.measure)();
+        if viewport <= 0.0 {
+            return false;
+        }
+        let (line, content) = {
+            let m = self.model.borrow();
+            let line = match target {
+                Target::Line(line) => line.min(m.len_lines().saturating_sub(1)),
+                Target::Caret => render::caret_line(&m),
+            };
+            (line, render::content_height(&m))
+        };
+        let st = self.scroll_top.get() as f32;
+        if let Some(new_st) = center_if_outside(st, viewport, content, line) {
+            self.view.set_scroll_top(new_st as f64);
+            self.scroll_top.set(new_st as f64);
+        }
+        if target == Target::Caret {
+            // The line is in view now, so the vertical half of this is a no-op
+            // and what remains is the column: a jump is keyboard-like, so it
+            // gets the padded reveal.
+            (self.reveal_caret)(false);
+        }
+        true
+    }
+
+    fn arm(self: &Rc<Self>, delay: u32) {
+        let this = Rc::clone(self);
+        let handle = set_timeout(delay, move || {
+            this.timer.borrow_mut().take();
+            if this.dead.get() {
+                return;
+            }
+            let Some(target) = this.pending.get() else {
+                return;
+            };
+            if this.try_now(target) {
+                this.pending.set(None);
+            } else {
+                this.arm((delay * 2).min(MAX_RETRY_MS));
+            }
+        });
+        *self.timer.borrow_mut() = Some(handle);
+    }
+}
+
+#[cfg(test)]
+#[path = "reveal_tests.rs"]
+mod revealer_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::center_if_outside;
+    use crate::styles::LINE_HEIGHT;
+
+    // A 200px viewport over a 100-line (2000px) document.
+    const VIEWPORT: f32 = 200.0;
+    const CONTENT: f32 = 100.0 * LINE_HEIGHT;
+
+    #[test]
+    fn a_line_already_in_view_does_not_scroll() {
+        assert_eq!(center_if_outside(0.0, VIEWPORT, CONTENT, 0), None);
+        assert_eq!(center_if_outside(0.0, VIEWPORT, CONTENT, 9), None);
+        assert_eq!(center_if_outside(400.0, VIEWPORT, CONTENT, 25), None);
+    }
+
+    #[test]
+    fn a_line_partly_out_of_view_counts_as_outside() {
+        // Line 10 starts exactly at the bottom edge of a viewport at 0.
+        assert!(center_if_outside(0.0, VIEWPORT, CONTENT, 10).is_some());
+        // Line 19 straddles the top edge of a viewport at 390.
+        assert!(center_if_outside(390.0, VIEWPORT, CONTENT, 19).is_some());
+    }
+
+    #[test]
+    fn a_line_below_the_viewport_lands_in_its_middle() {
+        // Line 50's box is 1000..1020; its middle at 1010 sits at viewport
+        // middle (100px down) when the offset is 910.
+        assert_eq!(center_if_outside(0.0, VIEWPORT, CONTENT, 50), Some(910.0));
+    }
+
+    #[test]
+    fn a_line_above_the_viewport_lands_in_its_middle() {
+        assert_eq!(
+            center_if_outside(1500.0, VIEWPORT, CONTENT, 50),
+            Some(910.0)
+        );
+    }
+
+    #[test]
+    fn centring_is_clamped_into_the_document() {
+        // Near the top there is nothing above to centre against.
+        assert_eq!(center_if_outside(1500.0, VIEWPORT, CONTENT, 2), Some(0.0));
+        // Near the bottom the offset stops at the last full page.
+        assert_eq!(
+            center_if_outside(0.0, VIEWPORT, CONTENT, 99),
+            Some(CONTENT - VIEWPORT)
+        );
+    }
+
+    #[test]
+    fn a_document_shorter_than_the_viewport_never_scrolls_past_zero() {
+        // Everything fits, so every line is in view.
+        assert_eq!(center_if_outside(0.0, VIEWPORT, 5.0 * LINE_HEIGHT, 4), None);
+    }
+}

@@ -20,6 +20,38 @@ fn App() -> NodeHandle {
 }
 ```
 
+### Reaching in: go to line
+
+An `EditorHandle` passed as the `handle` prop lets the application drive the
+mounted editor — here, a jump to the line a build error names:
+
+```rust
+use rinch::prelude::*;
+use rinch_code_editor::{CodeEditor, EditorHandle};
+
+#[component]
+fn Source() -> NodeHandle {
+    let editor = EditorHandle::new();
+    let jump = editor.clone();
+    rsx! {
+        div {
+            button {
+                // Lines and columns are zero-based: "line 12" is 11.
+                onclick: move || { jump.set_cursor_at(11, 0); jump.focus(); },
+                "error on line 12"
+            }
+            CodeEditor { text: "fn main() {}", language: "rust", handle: editor }
+        }
+    }
+}
+```
+
+The line is centred if it was off screen and left where it is otherwise, as
+Monaco's go-to-line does, and a jump asked for straight after mounting waits
+for the first layout. `reveal_line` scrolls without moving the caret. A
+collaborative session uses a `CollaborativeHandle` instead, which also records
+this editor's edits for publication and replays a peer's.
+
 ## rinch is a *peer* dependency
 
 This crate depends on `rinch`, and your application depends on `rinch` too.
