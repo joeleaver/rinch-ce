@@ -152,6 +152,19 @@ fn a_restore_still_waiting_for_a_layout_is_what_a_document_is_left_at() {
 }
 
 #[test]
+fn a_go_to_line_before_the_layout_does_not_lose_the_documents_scroll() {
+    let a = EditorDocument::new(&lines(100), "");
+    let b = EditorDocument::new(&lines(100), "");
+    let ed = showing(&a);
+    ed.handle.scroll_top_signal().expect("mounted").set(600.0);
+    ed.handle.set_document(&b);
+    // Replaces b's parked restore to the top, and cannot run either.
+    ed.handle.reveal_line(50);
+    ed.handle.set_document(&a);
+    assert_eq!(b.saved_scroll_top(), Some(0.0), "not a's 600");
+}
+
+#[test]
 fn a_document_shown_from_the_top_on_an_unscrolled_editor_needs_no_restore() {
     let a = EditorDocument::new("alpha", "");
     let b = EditorDocument::new("bravo", "");
@@ -348,6 +361,46 @@ fn a_collaborative_editors_recording_stops_with_it() {
     // Shown next by an ordinary editor, nothing collects local changes, so
     // none may pile up.
     let ed = showing(&a);
+    assert!(press("y"));
+    assert_eq!(ed.handle.has_local_changes(), Some(false));
+}
+
+#[test]
+fn a_collaborative_remount_keeps_the_edits_it_has_not_published() {
+    let a = EditorDocument::new("", "");
+    let collab = CollaborativeHandle::new();
+    let mount = || {
+        Mounted::mount_props(CodeEditor {
+            document: Some(a.clone()),
+            handle: Some(collab.editor()),
+            ..Default::default()
+        })
+    };
+    let ed = mount();
+    assert!(press("x"));
+    drop(ed);
+    let _ed = mount();
+    assert!(
+        !collab.take_local_changes().is_empty(),
+        "the x typed before the remount still goes out"
+    );
+}
+
+#[test]
+fn a_document_switched_in_from_a_collaborative_editor_stops_recording() {
+    let a = EditorDocument::new("", "");
+    let collab = CollaborativeHandle::new();
+    let ed = Mounted::mount_props(CodeEditor {
+        document: Some(a.clone()),
+        handle: Some(collab.editor()),
+        ..Default::default()
+    });
+    assert!(press("x"));
+    drop(ed);
+
+    let b = EditorDocument::new("", "");
+    let ed = showing(&b);
+    ed.handle.set_document(&a);
     assert!(press("y"));
     assert_eq!(ed.handle.has_local_changes(), Some(false));
 }

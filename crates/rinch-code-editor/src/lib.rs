@@ -222,7 +222,8 @@ pub fn CodeEditor(
     // The cell every part of the editor reads the shown document through,
     // filled with it, and kept following the `read_only` and `theme` props.
     // See [`mod@document`].
-    let (model, saved_view) = document::mount(&document, read_only, theme);
+    let collaborative = handle.as_ref().is_some_and(EditorHandle::is_collaborative);
+    let (model, saved_view) = document::mount(&document, collaborative, read_only, theme);
 
     // The grid's cell width is a placeholder (1.0): visual columns are counted in
     // cells, independent of pixels, and the overlays multiply the measured cell
@@ -398,7 +399,7 @@ pub fn CodeEditor(
 
     // If the embedder brought a handle, fill it in: from here it can move the
     // caret, reveal a line and take focus, and — through a collaborative
-    // handle, which is also what turns local-change recording on — replay a
+    // handle, whose editor records local changes (see `document::mount`) — replay a
     // collaborator's edits and collect ours for publication. An editor nobody
     // is collaborating through pays nothing for that feature.
     // Which document is shown, and how to show another. On unmount the shown

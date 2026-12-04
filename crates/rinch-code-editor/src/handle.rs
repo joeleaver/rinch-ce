@@ -308,12 +308,14 @@ impl EditorHandle {
         self.snapshot().map(|a| a.ctx.stop_after.get())
     }
 
+    /// Whether this is a [`CollaborativeHandle`]'s editor handle, whose
+    /// editor records its local changes for publication.
+    pub(crate) fn is_collaborative(&self) -> bool {
+        self.collaborative
+    }
+
     /// Called once by the component, at mount.
     pub(crate) fn attach(&self, ctx: InputCtx, revealer: Rc<Revealer>, showing: Rc<Showing>) {
-        if self.collaborative {
-            // From here on every local edit is queued for publication.
-            ctx.model.borrow_mut().record_local_changes(true);
-        }
         *self.attached.borrow_mut() = Some(Attached {
             ctx,
             revealer,

@@ -100,6 +100,11 @@ pub(crate) struct Revealer {
     /// The caret-following reveal, for the horizontal half of a caret jump.
     reveal_caret: Rc<dyn Fn(bool)>,
     pending: Cell<Option<Target>>,
+    /// The offsets a restore asked for that the viewport has not been put at
+    /// yet: set when a restore parks, cleared once anything has run against
+    /// a laid-out viewport. A later reveal replacing a parked restore does
+    /// not clear it, because the live scroll still is not this document's.
+    unapplied: Cell<Option<(f64, f64)>>,
     timer: RefCell<Option<TimeoutHandle>>,
     /// Set on unmount, so a parked callback does not re-arm.
     dead: Cell<bool>,
@@ -122,6 +127,7 @@ impl Revealer {
             content_w,
             reveal_caret,
             pending: Cell::new(None),
+            unapplied: Cell::new(None),
             timer: RefCell::new(None),
             dead: Cell::new(false),
         })
@@ -158,6 +164,7 @@ impl Revealer {
             return;
         }
         self.pending.set(Some(Target::Offsets { top, left }));
+        self.unapplied.set(Some((top, left)));
         self.arm(RETRY_MS);
     }
 
@@ -169,10 +176,18 @@ impl Revealer {
         }
     }
 
-    /// Stop for good, on unmount. A parked request is kept, never to run, so
-    /// that [`pending_offsets`](Self::pending_offsets) still says where the
-    /// document was meant to be when it is given back — unmount cleanups run
-    /// in no order the document's could rely on.
+    /// Forget the shown document's view along with any parked request: a
+    /// different document is being shown.
+    pub(crate) fn clear(&self) {
+        self.cancel();
+        self.unapplied.set(None);
+    }
+
+    /// Stop for good, on unmount. What [`unapplied_offsets`] says is kept, so
+    /// it still says where the document was meant to be when it is given
+    /// back — unmount cleanups run in no order the document's could rely on.
+    ///
+    /// [`unapplied_offsets`]: Self::unapplied_offsets
     pub(crate) fn stop(&self) {
         self.dead.set(true);
         if let Some(h) = self.timer.borrow_mut().take() {
@@ -180,10 +195,16 @@ impl Revealer {
         }
     }
 
-    /// The offsets a parked [`restore`](Self::restore) will scroll to, if
-    /// that is what is parked. Until it runs, these — not the live scroll —
-    /// are where the document is meant to be: the viewport has not been put
-    /// there yet.
+    /// The offsets a [`restore`](Self::restore) asked for, while the viewport
+    /// has not been put there yet. Until then these — not the live scroll,
+    /// which still holds whatever was shown before — are where the document
+    /// is meant to be.
+    pub(crate) fn unapplied_offsets(&self) -> Option<(f64, f64)> {
+        self.unapplied.get()
+    }
+
+    /// The offsets a parked restore will scroll to, if that is what is parked.
+    #[cfg(test)]
     pub(crate) fn pending_offsets(&self) -> Option<(f64, f64)> {
         match self.pending.get() {
             Some(Target::Offsets { top, left }) => Some((top, left)),
@@ -204,6 +225,9 @@ impl Revealer {
         }
         if !self.try_now(target) {
             self.pending.set(Some(target));
+            if let Target::Offsets { top, left } = target {
+                self.unapplied.set(Some((top, left)));
+            }
             self.arm(RETRY_MS);
         }
     }
@@ -217,6 +241,8 @@ impl Revealer {
         if viewport <= 0.0 {
             return false;
         }
+        // Laid out: from here on the live scroll is the document's own.
+        self.unapplied.set(None);
         if let Target::Offsets { top, left } = target {
             self.scroll_to(viewport, top, left);
             return true;

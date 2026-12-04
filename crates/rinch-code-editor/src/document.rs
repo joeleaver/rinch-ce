@@ -284,13 +284,13 @@ impl Showing {
         let ctx = &self.ctx;
 
         // Where the outgoing document is left — read before the revealer is
-        // cancelled, because a restore still parked there is where it is
-        // meant to be.
+        // cleared, because a restore it has not carried out yet is where the
+        // document is meant to be.
         let leaving = self.view_now();
 
         // What belonged to the view of the outgoing document.
         self.epoch.set(self.epoch.get().wrapping_add(1));
-        self.revealer.cancel();
+        self.revealer.clear();
         if let Some(scroller) = ctx.scroller.borrow_mut().take() {
             scroller.stop();
         }
@@ -322,25 +322,25 @@ impl Showing {
     /// shown again — here after a remount, or by another editor.
     ///
     /// Typing after it is shown again starts a new undo step, as after a
-    /// switch. A collaborative editor's recording of local changes stops with
-    /// it: nothing collects them once the handle is gone, and an editor that
-    /// shows the document next attaches its own.
+    /// switch. Local changes a collaborative editor recorded and has not yet
+    /// published stay queued in the document: the editor that shows it next
+    /// decides whether they are collected ([`mount`]).
     pub(crate) fn unmount(&self) {
         let view = self.view_now();
         let mut model = std::mem::replace(&mut *self.ctx.model.borrow_mut(), placeholder());
         model.push_undo_stop();
-        model.record_local_changes(false);
         self.current.borrow().park(model, view);
     }
 
-    /// Where the shown document is now. A restore still parked in the
-    /// revealer wins over the live scroll: until a layout lets it run, the
-    /// viewport still holds the previous document's offset (or none at all).
+    /// Where the shown document is now. A restore the revealer has not
+    /// carried out yet wins over the live scroll: until a layout lets it run,
+    /// the viewport still holds the previous document's offset (or none at
+    /// all).
     fn view_now(&self) -> SavedView {
         let ctx = &self.ctx;
         let (scroll_top, scroll_left) = self
             .revealer
-            .pending_offsets()
+            .unapplied_offsets()
             .unwrap_or_else(|| (untracked(|| ctx.scroll_top.get()), ctx.view.scroll_left()));
         SavedView {
             scroll_top,
@@ -369,11 +369,18 @@ impl Showing {
 /// If `document` is shown by another editor.
 pub(crate) fn mount(
     document: &EditorDocument,
+    collaborative: bool,
     read_only: Signal<bool>,
     theme: Signal<EditorTheme>,
 ) -> (Rc<RefCell<EditorModel>>, SavedView) {
     let cell = Rc::new(RefCell::new(placeholder()));
-    let (model, view) = document.unpark(&cell);
+    let (mut model, view) = document.unpark(&cell);
+    // A collaborative editor queues every local edit for publication; turning
+    // that on keeps whatever an earlier mount of the same document queued and
+    // has not published yet. Any other editor has nobody to collect the
+    // queue, so it stops recording and drops what is queued — which only a
+    // collaborative editor that has since gone could have left.
+    model.record_local_changes(collaborative);
     *cell.borrow_mut() = model;
 
     // Keep the shown document's read-only flag on the prop. The model is
@@ -409,8 +416,11 @@ pub(crate) fn mount(
     (cell, view)
 }
 
-/// Make a document's contents follow the editor about to show them.
+/// Make a document's contents follow the editor about to show them. Only a
+/// non-collaborative editor switches documents, so the incoming document
+/// records no local changes there, as [`mount`] would have it.
 fn prepare(model: &mut EditorModel, read_only: Signal<bool>, theme: Signal<EditorTheme>) {
+    model.record_local_changes(false);
     model.set_read_only(read_only.get());
     model.set_theme(theme.with(|t| t.tokens.clone()));
 }
