@@ -93,6 +93,7 @@ tree-sitter-json = "0.24"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-yaml = "0.7"
 tree-sitter-md = "0.5"
+tree-sitter-jinja = "0.13"
 
 # Collab. yrs (the Rust core of Yjs), replacing automerge 0.10 — see the C1.5
 # increment. Two measured reasons: automerge applies one remote character in
@@ -141,3 +142,7 @@ tree-sitter-html = { git = "https://github.com/joeleaver/tree-sitter-html", bran
 # tree-sitter-language 0.1.9 turned into a hard error (the 0.27 runtime ships its
 # own wasm libc); its fork takes only the headers, like the others.
 tree-sitter-css = { git = "https://github.com/joeleaver/tree-sitter-css", branch = "wasm32-sysroot" }
+# Jinja's crate depended on the tree-sitter runtime but not tree-sitter-language,
+# so its build script never saw the header path; the fork adds that dependency
+# too. The crate lives in a subdirectory of its repository, which cargo finds.
+tree-sitter-jinja = { git = "https://github.com/joeleaver/tree-sitter-jinja", branch = "wasm32-sysroot" }

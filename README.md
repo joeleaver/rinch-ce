@@ -136,8 +136,9 @@ cd examples/code-editor-web && trunk serve --port 8099
 ## Status
 
 Working: rope buffer with multi-cursor editing and undo, tree-sitter
-highlighting (9 languages, each behind its own `lang-*` feature so you compile
-in only the grammars you use), fixed-height vertical virtualization, horizontal
+highlighting (10 languages, each behind its own `lang-*` feature so you compile
+in only the grammars you use; Jinja templates get their HTML highlighted too),
+fixed-height vertical virtualization, horizontal
 scrolling with caret reveal and drag auto-scroll, mouse selection with Monaco's
 multi-click gestures, clipboard with Monaco's line semantics, caret blink, and
 collaborative editing with remote carets and name labels — in-process and over a
@@ -152,7 +153,7 @@ deviate the reason is recorded next to the code.
 ## Grammar forks
 
 tree-sitter grammars do not build for `wasm32-unknown-unknown` as published, so
-nine of them are forked. [`grammar-patches/`](grammar-patches/) is the record of
+ten of them are forked. [`grammar-patches/`](grammar-patches/) is the record of
 what changed and why; `scripts/grammar-forks.sh` maintains the forks from
 `grammar-patches/grammars.tsv`.
 

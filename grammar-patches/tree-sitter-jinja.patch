@@ -1,0 +1,33 @@
+diff --git a/tree-sitter-jinja/Cargo.toml b/tree-sitter-jinja/Cargo.toml
+index 727ac90..5b36d6b 100644
+--- a/tree-sitter-jinja/Cargo.toml
++++ b/tree-sitter-jinja/Cargo.toml
+@@ -18,6 +18,9 @@ path = "bindings/rust/lib.rs"
+ 
+ [dependencies]
+ tree-sitter = ">=0.22.6"
++# Only for its `links` metadata: DEP_TREE_SITTER_LANGUAGE_WASM_HEADERS reaches
++# build.rs only through a direct dependency on tree-sitter-language.
++tree-sitter-language = "0.1.9"
+ 
+ [build-dependencies]
+ cc = "1.0.87"
+diff --git a/tree-sitter-jinja/bindings/rust/build.rs b/tree-sitter-jinja/bindings/rust/build.rs
+index 85324e3..1bb668a 100644
+--- a/tree-sitter-jinja/bindings/rust/build.rs
++++ b/tree-sitter-jinja/bindings/rust/build.rs
+@@ -7,6 +7,14 @@ fn main() {
+     #[cfg(target_env = "msvc")]
+     c_config.flag("-utf-8");
+ 
++    // wasm32-unknown-unknown has no libc. tree-sitter-language ships a
++    // freestanding header set for it and exports the path as build metadata;
++    // the libc functions themselves come from the tree-sitter runtime (0.27+
++    // ships its own wasm libc).
++    if let Ok(wasm_headers) = std::env::var("DEP_TREE_SITTER_LANGUAGE_WASM_HEADERS") {
++        c_config.include(wasm_headers);
++    }
++
+     let parser_path = src_dir.join("parser.c");
+     c_config.file(&parser_path);
+     println!("cargo:rerun-if-changed={}", parser_path.to_str().unwrap());
