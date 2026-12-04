@@ -191,7 +191,9 @@ impl EditorModel {
     ///
     /// Undo and redo are refused rather than allowed, because they change the
     /// text exactly as typing does. The history itself is kept, so switching
-    /// read-only off again gives the same undo stack back.
+    /// read-only off again gives the same undo stack back — unless a remote
+    /// edit landed in between, since replaying one clears the history either
+    /// way (see [`apply_remote`](Self::apply_remote)).
     ///
     /// Switching either way closes the open undo group, as a caret move does.
     pub fn set_read_only(&mut self, on: bool) {

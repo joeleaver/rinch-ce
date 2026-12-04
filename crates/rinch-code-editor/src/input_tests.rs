@@ -72,14 +72,21 @@ fn a_read_only_editor_claims_every_edit_key_and_changes_nothing() {
     // Claimed, not passed through: an edit key that fell through to the
     // runtime would reach whatever else listens for it, which in a read-only
     // pane is never what the user meant.
+    //
+    // Two typed steps and one undone first, so undo and redo both have
+    // something to do: with an empty history they would change nothing even
+    // if read-only did not refuse them.
     let mut m = model();
-    m.set_cursor(1);
+    m.set_cursor(2);
+    m.insert("c");
+    m.insert("\n");
+    m.undo();
+    assert_eq!(m.buffer().text(), "abc");
     m.set_read_only(true);
     for (key, ctrl, shift) in [
         ("c", false, false),
         ("Space", false, false),
         ("Enter", false, false),
-        ("Tab", false, false),
         ("Backspace", false, false),
         ("Delete", false, false),
         ("x", true, false),
@@ -90,7 +97,20 @@ fn a_read_only_editor_claims_every_edit_key_and_changes_nothing() {
     ] {
         assert_eq!(press(&mut m, key, ctrl, shift), Some(false), "{key}");
     }
-    assert_eq!(m.buffer().text(), "ab");
+    assert_eq!(m.buffer().text(), "abc");
+    assert!(
+        !crate::clipboard::has_copied(),
+        "a read-only cut must not write the clipboard either"
+    );
+}
+
+#[test]
+fn a_read_only_editor_leaves_tab_to_the_runtime() {
+    let mut m = model();
+    m.set_read_only(true);
+    assert_eq!(press(&mut m, "Tab", false, false), None);
+    m.set_read_only(false);
+    assert_eq!(press(&mut m, "Tab", false, false), Some(true));
 }
 
 #[test]

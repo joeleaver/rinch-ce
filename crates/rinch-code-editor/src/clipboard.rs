@@ -78,6 +78,11 @@ pub(crate) fn cut(m: &mut EditorModel) -> Option<EditSummary> {
 /// ~4s timeout before the paste no-ops. Bounded, rare, and inherent to the
 /// upstream API; noted so nobody rediscovers it the hard way.
 pub(crate) fn paste(m: &mut EditorModel) -> Option<EditSummary> {
+    // Read-only refuses the paste anyway; not reading the clipboard first
+    // spares the synchronous read (and its possible stall, above).
+    if m.is_read_only() {
+        return None;
+    }
     let Ok(text) = rinch::clipboard::paste_text() else {
         return None;
     };
@@ -99,4 +104,10 @@ pub(crate) fn paste(m: &mut EditorModel) -> Option<EditSummary> {
         ),
         None => m.paste(&text, false, None),
     }
+}
+
+/// Whether a copy (or a cut) has been made on this thread since it started.
+#[cfg(test)]
+pub(crate) fn has_copied() -> bool {
+    LAST_COPY.with_borrow(|slot| slot.is_some())
 }

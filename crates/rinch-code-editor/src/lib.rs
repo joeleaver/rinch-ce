@@ -88,6 +88,9 @@ mod scroll;
 mod styles;
 mod view_state;
 
+#[cfg(test)]
+mod component_tests;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -158,9 +161,11 @@ const FALLBACK_VIEWPORT_H: f32 = 1200.0;
 /// they are the embedder's, not the user's (see
 /// [`EditorModel::set_read_only`]). It is a [`Signal`] for the same reason as
 /// `peers`: flipping a pane between viewing and editing is a write to it, with
-/// no remount, and the undo history survives the round trip. The editor says
-/// so to assistive technology with `aria-readonly`. Leaving it out gives an
-/// editable editor.
+/// no remount, and the undo history survives the round trip (unless a remote
+/// edit lands meanwhile: replaying one clears the history, read-only or not).
+/// Tab is not claimed while read-only, so it can move focus on. The editor
+/// says so to assistive technology with `aria-readonly`. Leaving it out gives
+/// an editable editor.
 #[component]
 pub fn CodeEditor(
     text: String,

@@ -186,6 +186,13 @@ fn snapshot() -> Vec<(EditorId, InputCtx)> {
     EDITORS.with_borrow(|editors| editors.clone())
 }
 
+/// The most recently registered editor, for tests that mount a whole
+/// component and need to give it the keyboard the way a click would.
+#[cfg(test)]
+pub(crate) fn newest() -> Option<EditorId> {
+    snapshot().last().map(|(id, _)| *id)
+}
+
 #[cfg(test)]
 #[path = "focus_tests.rs"]
 mod tests;

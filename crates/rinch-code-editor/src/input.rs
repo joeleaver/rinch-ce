@@ -246,6 +246,9 @@ fn apply(m: &mut EditorModel, grid: &Grid, ev: &KeyEventData, page_lines: usize)
         "Backspace" => Some(m.backspace().is_some()),
         "Delete" => Some(m.delete_forward().is_some()),
         "Enter" => Some(m.insert("\n").is_some()),
+        // Read-only, Tab has nothing to insert, so it is left to the runtime
+        // rather than trapped here: a keyboard user can still Tab out.
+        "Tab" if m.is_read_only() => None,
         "Tab" => Some(m.insert("\t").is_some()),
         // rinch's desktop dispatch names the spacebar "Space" (the web backend
         // delivers " "); without this arm every physical space is dropped.
