@@ -1,7 +1,9 @@
 //! A handle onto a mounted editor — how an embedder reaches in.
 //!
-//! The editor owns its document. That is the right default: nearly every
-//! embedder wants a text box, not a document to administer. But an embedder
+//! By default the editor owns its document. That is the right default: nearly
+//! every embedder wants a text box, not a document to administer. (One that
+//! shows several files in one editor owns them instead, as
+//! [`EditorDocument`]s — see [`mod@crate::document`].) But an embedder
 //! does need to reach in now and then — to put the caret on the line a
 //! compiler error names, to read the text back, or, for a collaborative
 //! session, to replay a peer's edits and collect this editor's own for
@@ -55,6 +57,7 @@ use std::rc::Rc;
 
 use rinch_code_editor_model::{Change, Position, Selection, Splice};
 
+use crate::document::{EditorDocument, Showing};
 use crate::input::InputCtx;
 use crate::reveal::Revealer;
 
@@ -81,6 +84,7 @@ pub struct EditorHandle {
 struct Attached {
     ctx: InputCtx,
     revealer: Rc<Revealer>,
+    showing: Rc<Showing>,
 }
 
 impl std::fmt::Debug for EditorHandle {
@@ -121,6 +125,52 @@ impl EditorHandle {
         self.snapshot()
             .map(|a| a.ctx.model.borrow().text())
             .unwrap_or_default()
+    }
+
+    // ---- the document ----------------------------------------------------
+
+    /// The document the editor is showing: the one passed as the `document`
+    /// prop or to [`set_document`](Self::set_document), or the one the editor
+    /// made from its `text` and `language` props. `None` while unmounted.
+    pub fn document(&self) -> Option<EditorDocument> {
+        self.snapshot().map(|a| a.showing.current())
+    }
+
+    /// Show `document` in place of the current one — switching tabs. The
+    /// current document keeps its text, undo history, selections and scroll
+    /// position, and gets them all back when it is shown again; `document`
+    /// comes back exactly as it was last left, its scroll put back once the
+    /// editor has a layout. The editor's `read_only` and `theme` apply to
+    /// whichever document it shows. A no-op if `document` is already the one
+    /// shown, or if the editor is not mounted.
+    ///
+    /// Like a caret move it fires `on_change`; it does not take or give up
+    /// the keyboard. A drag in progress stops following the pointer, and a
+    /// reveal still waiting for the first layout is dropped, since both were
+    /// about the other document.
+    ///
+    /// Call it from an event handler or a timer — a tab's `onclick` — not
+    /// from an effect: it writes the editor's signals, and a signal written
+    /// inside an effect panics. A tab bar driven by a "selected tab" signal
+    /// switches in the handler that sets the signal, not in an effect that
+    /// watches it.
+    ///
+    /// # Panics
+    ///
+    /// If `document` is shown by another editor (a document is shown by one
+    /// editor at a time), or if this is a [`CollaborativeHandle`]'s editor: a
+    /// collaborative session is bound to one shared document, and its local
+    /// changes and remote replays would otherwise land in whichever file
+    /// happened to be on screen. Mount one editor per shared document instead.
+    pub fn set_document(&self, document: &EditorDocument) {
+        assert!(
+            !self.collaborative,
+            "rinch-code-editor: a collaborative editor cannot switch documents; \
+             mount one editor per shared document"
+        );
+        if let Some(a) = self.snapshot() {
+            a.showing.switch(document);
+        }
     }
 
     // ---- the caret, the scroll, the keyboard ----------------------------
@@ -233,11 +283,23 @@ impl EditorHandle {
         self.snapshot().is_some_and(|a| a.revealer.is_pending())
     }
 
+    /// The offsets a parked restore will scroll to, if one is parked.
+    #[cfg(test)]
+    pub(crate) fn pending_restore(&self) -> Option<(f64, f64)> {
+        self.snapshot().and_then(|a| a.revealer.pending_offsets())
+    }
+
     /// Whether the attached editor's model holds local changes not yet taken.
     #[cfg(test)]
     pub(crate) fn has_local_changes(&self) -> Option<bool> {
         self.snapshot()
             .map(|a| a.ctx.model.borrow().has_local_changes())
+    }
+
+    /// The editor's `scroll_top` mirror, for a test to stand in a scroll.
+    #[cfg(test)]
+    pub(crate) fn scroll_top_signal(&self) -> Option<rinch::core::Signal<f64>> {
+        self.snapshot().map(|a| a.ctx.scroll_top)
     }
 
     /// The live long-line rendering cap.
@@ -246,13 +308,19 @@ impl EditorHandle {
         self.snapshot().map(|a| a.ctx.stop_after.get())
     }
 
+    /// Whether this is a [`CollaborativeHandle`]'s editor handle, whose
+    /// editor records its local changes for publication.
+    pub(crate) fn is_collaborative(&self) -> bool {
+        self.collaborative
+    }
+
     /// Called once by the component, at mount.
-    pub(crate) fn attach(&self, ctx: InputCtx, revealer: Rc<Revealer>) {
-        if self.collaborative {
-            // From here on every local edit is queued for publication.
-            ctx.model.borrow_mut().record_local_changes(true);
-        }
-        *self.attached.borrow_mut() = Some(Attached { ctx, revealer });
+    pub(crate) fn attach(&self, ctx: InputCtx, revealer: Rc<Revealer>, showing: Rc<Showing>) {
+        *self.attached.borrow_mut() = Some(Attached {
+            ctx,
+            revealer,
+            showing,
+        });
     }
 
     /// Called by the component's cleanup. Drops the editor's model, so a handle

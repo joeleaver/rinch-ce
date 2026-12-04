@@ -59,6 +59,7 @@ impl Mounted {
                 clicks: Rc::new(RefCell::new(ClickCounter::new())),
                 gesture: Rc::new(RefCell::new(None)),
                 scroller: Rc::new(RefCell::new(None)),
+                doc_epoch: Rc::default(),
                 on_change: Rc::new(|| {}),
             };
             register(id, ctx);

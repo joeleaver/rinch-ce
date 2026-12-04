@@ -182,6 +182,15 @@ impl EditorModel {
         self.set_selections(Selections::single(Selection::cursor(offset)));
     }
 
+    /// Close the open undo group, so the next edit starts a step of its own
+    /// even if it would otherwise have joined the typing run — Monaco's
+    /// `pushStackElement`. Changes nothing else. The editor calls it when it
+    /// switches away from a document, so that what is typed after coming back
+    /// does not undo together with what was typed before leaving.
+    pub fn push_undo_stop(&mut self) {
+        self.coalesce = CoalesceKind::None;
+    }
+
     // ---- read-only --------------------------------------------------------
 
     /// Refuse (or accept again) every edit the *user* can make: typing,

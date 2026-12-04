@@ -15,7 +15,7 @@
 //! The mouse side lives in [`mod@crate::mouse`]; the [`InputCtx`] bundle both
 //! surfaces share is defined here.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use rinch::core::{KeyEventData, KeyEventKind, Memo, NodeHandle, Signal};
@@ -87,6 +87,10 @@ pub(crate) struct InputCtx {
     /// and the component's unmount cleanup can stop it; `on_end` alone cannot
     /// be relied on (rinch's `Drag::cancel` drops it unfired).
     pub scroller: Rc<RefCell<Option<Rc<AutoScroll>>>>,
+    /// Bumped each time the editor switches to another document, so a drag
+    /// that began in the previous one can tell its gesture no longer applies.
+    /// See [`mod@crate::document`].
+    pub doc_epoch: Rc<Cell<u64>>,
     /// Told after anything that changes the document or the selection, and
     /// after this editor gains or loses focus. The component points it at the
     /// `on_change` prop; a collaborative embedder is what listens.

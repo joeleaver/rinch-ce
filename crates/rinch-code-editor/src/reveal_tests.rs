@@ -5,12 +5,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use rinch::core::{NodeHandle, NodeId, Signal};
+use rinch::core::{Memo, NodeHandle, NodeId, Signal};
 use rinch_code_editor_model::{EditorModel, PlainHighlighter};
 use rinch_core::dom::mock::MockDomDocument;
 use rinch_core::timer::{fire_timeout, virtual_time};
 
-use super::{MAX_RETRY_MS, RETRY_MS, Revealer};
+use super::{MAX_RETRY_MS, RETRY_MS, Revealer, UnappliedView};
 use crate::styles::LINE_HEIGHT;
 use crate::theme::dark_tokens as dark_theme;
 
@@ -44,10 +44,12 @@ impl Rig {
             }),
             model.clone(),
             scroll_top,
+            Memo::new(|| 0.0),
             Rc::new({
                 let calls = caret_reveals.clone();
                 move |minimal| calls.borrow_mut().push(minimal)
             }),
+            UnappliedView::default(),
         );
         Self {
             revealer,
@@ -224,4 +226,119 @@ fn a_new_request_after_misses_retries_a_frame_later() {
     );
     // Line 60's middle (1210) at the viewport's middle.
     assert_eq!(rig.scroll_top.get(), 1110.0);
+}
+
+#[test]
+fn a_restore_on_a_laid_out_editor_scrolls_exactly_there_at_once() {
+    let rig = Rig::new();
+    rig.lay_out();
+    rig.revealer.restore(437.0, 0.0);
+    assert!(!rig.revealer.is_pending());
+    assert_eq!(rig.scroll_top.get(), 437.0, "not centred, not snapped");
+    assert!(
+        rig.caret_reveals.borrow().is_empty(),
+        "the caret is not revealed: the saved view is"
+    );
+}
+
+#[test]
+fn a_restore_is_clamped_into_the_document_as_it_is_now() {
+    // A saved offset can outlive the text it was valid for, or the viewport
+    // it was taken in; past the end, it stops at the last full page.
+    let rig = Rig::new();
+    rig.lay_out();
+    rig.revealer.restore(5_000.0, 0.0);
+    assert_eq!(rig.scroll_top.get(), 100.0 * f64::from(LINE_HEIGHT) - 200.0);
+    rig.revealer.restore(-5.0, 0.0);
+    assert_eq!(rig.scroll_top.get(), 0.0);
+}
+
+#[test]
+fn a_restore_before_layout_waits_for_one() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    assert!(rig.revealer.is_pending());
+    assert_eq!(rig.scroll_top.get(), 0.0);
+    rig.lay_out();
+    rig.advance(u64::from(RETRY_MS));
+    assert!(!rig.revealer.is_pending());
+    assert_eq!(rig.scroll_top.get(), 600.0);
+}
+
+#[test]
+fn restore_later_parks_even_on_a_laid_out_editor() {
+    // For a component body, which must not write a signal: nothing happens
+    // until the timer.
+    let rig = Rig::new();
+    rig.lay_out();
+    rig.revealer.restore_later(600.0, 0.0);
+    assert!(rig.revealer.is_pending());
+    assert_eq!(rig.scroll_top.get(), 0.0);
+    rig.advance(u64::from(RETRY_MS));
+    assert_eq!(rig.scroll_top.get(), 600.0);
+}
+
+#[test]
+fn a_caret_move_cancels_a_parked_restore() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.cancel();
+    rig.lay_out();
+    rig.advance(u64::from(MAX_RETRY_MS));
+    assert_eq!(rig.scroll_top.get(), 0.0);
+}
+
+#[test]
+fn a_stopped_revealer_parks_no_restore() {
+    let rig = Rig::new();
+    rig.revealer.stop();
+    rig.revealer.restore_later(600.0, 0.0);
+    assert!(!rig.revealer.is_pending());
+}
+
+// ---- the view a document arrived with, until the viewport is live ----------
+
+#[test]
+fn a_parked_restore_is_the_documents_view_until_it_runs() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
+    rig.lay_out();
+    rig.advance(u64::from(RETRY_MS));
+    assert_eq!(rig.revealer.unapplied_offsets(), None, "it ran");
+}
+
+#[test]
+fn a_reveal_replacing_a_parked_restore_keeps_the_documents_view() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.reveal_line(50);
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
+}
+
+#[test]
+fn a_user_action_before_any_layout_keeps_the_documents_view() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.cancel();
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
+}
+
+#[test]
+fn a_user_action_on_a_laid_out_viewport_makes_its_scroll_the_documents() {
+    // Laid out, but the retry has not fired yet: the user acts on what they
+    // see, which from then on is where the document is.
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.lay_out();
+    rig.revealer.cancel();
+    assert_eq!(rig.revealer.unapplied_offsets(), None);
+}
+
+#[test]
+fn stopping_keeps_the_documents_view_for_unmount_to_save() {
+    let rig = Rig::new();
+    rig.revealer.restore(600.0, 0.0);
+    rig.revealer.stop();
+    assert_eq!(rig.revealer.unapplied_offsets(), Some((600.0, 0.0)));
 }

@@ -41,13 +41,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rinch::core::{Memo, NodeHandle, Signal};
+use rinch::core::{Memo, NodeHandle, RenderScope, Signal};
 use rinch_code_editor_model::{EditorModel, Grid};
 
 use crate::render;
+use crate::reveal::UnappliedView;
 use crate::styles::{
     HORIZONTAL_EXTRA_PX, LINE_HEIGHT, REVEAL_HORIZONTAL_RIGHT_PADDING, SCROLLBAR_WIDTH,
-    TEXT_PAD_LEFT,
+    TEXT_PAD_LEFT, VIEW_STYLE,
 };
 
 /// Monaco's `ViewLines._computeMinimumScrolling`: the smallest scroll offset
@@ -78,6 +79,28 @@ fn minimum_scrolling(viewport_start: f32, viewport_end: f32, box_start: f32, box
         // Cannot fit: show its beginning.
         box_start
     }
+}
+
+/// The scroll container: the `overflow:auto` box the text scrolls in, its
+/// `onscroll` feeding the `scroll_top` mirror. Built by hand rather than in
+/// rsx because the render needs a handle to it — to measure its height for
+/// the visible-line window and to scroll the caret into view. The layer stack
+/// is appended into it.
+pub(crate) fn container(
+    scope: &mut RenderScope,
+    scroll_top: Signal<f64>,
+    unapplied: UnappliedView,
+) -> NodeHandle {
+    let view = scope.create_element("div");
+    view.set_attribute("style", VIEW_STYLE);
+    // A scroll means the viewport is live, so its offset is the document's
+    // own from here on, not a restore still waiting to run.
+    let handler = scope.register_scroll_handler(move |ev| {
+        unapplied.clear();
+        scroll_top.set(ev.scroll_top);
+    });
+    view.set_attribute("data-onscroll", &handler.0.to_string());
+    view
 }
 
 /// Build the after-every-operation scroll adjustment: bring the caret's line
