@@ -80,7 +80,7 @@ unicode-width = "0.2"
 unicode-segmentation = "1"
 
 # Syntax
-tree-sitter = "0.26.11"
+tree-sitter = "0.27.2"
 
 # Grammars. Each is optional and gated behind its own feature in
 # rinch-code-editor-syntax, so a web build only pays for the languages it uses.
@@ -137,4 +137,7 @@ tree-sitter-md = { git = "https://github.com/joeleaver/tree-sitter-markdown", br
 # HTML additionally needed strncpy/towupper replaced; the freestanding headers
 # provide neither. See the fork's commit for why both substitutions are exact.
 tree-sitter-html = { git = "https://github.com/joeleaver/tree-sitter-html", branch = "wasm32-sysroot" }
-# tree-sitter-css needs no fork -- it already builds for wasm32 unmodified.
+# CSS compiled tree-sitter-language's `wasm-src` C files itself, which
+# tree-sitter-language 0.1.9 turned into a hard error (the 0.27 runtime ships its
+# own wasm libc); its fork takes only the headers, like the others.
+tree-sitter-css = { git = "https://github.com/joeleaver/tree-sitter-css", branch = "wasm32-sysroot" }

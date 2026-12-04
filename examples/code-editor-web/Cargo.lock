@@ -1398,7 +1398,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
 dependencies = [
  "foldhash",
- "hashbrown 0.17.1",
+ "hashbrown 0.15.5",
 ]
 
 [[package]]
@@ -1585,13 +1585,12 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter"
-version = "0.26.11"
+version = "0.27.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af1c71c1c4cc0920b20d6b0f6572e7682cd07a6a2faec71067a31fa394c586df"
+checksum = "37b2bed8f39a73439f3b0b7ed8f452be5d2911b5e9da69d352ef113bb7448fb8"
 dependencies = [
  "cc",
  "regex",
- "regex-syntax",
  "serde_json",
  "streaming-iterator",
  "tree-sitter-language",
@@ -1599,9 +1598,9 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter-language"
-version = "0.1.7"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "009994f150cc0cd50ff54917d5bc8bffe8cad10ca10d81c34da2ec421ae61782"
+checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
 
 [[package]]
 name = "tree-sitter-rust"
@@ -2398,6 +2397,11 @@ dependencies = [
 ]
 
 [[patch.unused]]
+name = "tree-sitter-css"
+version = "0.25.0"
+source = "git+https://github.com/joeleaver/tree-sitter-css?branch=wasm32-sysroot#622706390be8facd7c162c4394ee87eeb9dba415"
+
+[[patch.unused]]
 name = "tree-sitter-html"
 version = "0.23.2"
 source = "git+https://github.com/joeleaver/tree-sitter-html?branch=wasm32-sysroot#da445bd4edd171f68e31842002d95bd67fa88ab9"
@@ -2415,7 +2419,7 @@ source = "git+https://github.com/joeleaver/tree-sitter-json?branch=wasm32-sysroo
 [[patch.unused]]
 name = "tree-sitter-md"
 version = "0.5.3"
-source = "git+https://github.com/joeleaver/tree-sitter-markdown?branch=wasm32-sysroot#2449c18e680f376017342e76ce43a912b833f947"
+source = "git+https://github.com/joeleaver/tree-sitter-markdown?branch=wasm32-sysroot#6f24cadf508ff28ff0a2054594ed3cdc88567e6c"
 
 [[patch.unused]]
 name = "tree-sitter-toml-ng"

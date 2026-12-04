@@ -315,13 +315,14 @@ fn changing_theme_restyles_without_reparsing() {
 
 /// The wasm allocator canary.
 ///
-/// tree-sitter's wasm bump allocator corrupts memory but only fails above
-/// roughly 16 KB, so a small parse passes even when it is broken. This input is
-/// deliberately far past that threshold. On native it is a plain large-input
-/// test; on `wasm32-unknown-unknown` it is the check that
-/// `TreeSitterHighlighter::new` installed the Rust allocator.
-///
-/// See `src/ts/alloc.rs` and tree-sitter issue #5530.
+/// tree-sitter up to 0.26 shipped a wasm bump allocator that corrupted memory
+/// but only failed above roughly 16 KB, so a small parse passed even when it was
+/// broken (tree-sitter issue #5530; this crate installed a Rust-backed allocator
+/// to work around it). From 0.27 tree-sitter forwards its C allocations to
+/// Rust's global allocator itself. This input stays deliberately far past that
+/// threshold. It runs natively (there is no wasm test harness yet), so on wasm the
+/// same check is by hand: load a document well past 32 KB in
+/// `examples/code-editor-web` and edit it.
 #[test]
 fn parses_an_input_far_larger_than_the_wasm_allocator_threshold() {
     let mut text = String::with_capacity(128 * 1024);

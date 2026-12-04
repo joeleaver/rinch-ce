@@ -4321,13 +4321,12 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter"
-version = "0.26.11"
+version = "0.27.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af1c71c1c4cc0920b20d6b0f6572e7682cd07a6a2faec71067a31fa394c586df"
+checksum = "37b2bed8f39a73439f3b0b7ed8f452be5d2911b5e9da69d352ef113bb7448fb8"
 dependencies = [
  "cc",
  "regex",
- "regex-syntax",
  "serde_json",
  "streaming-iterator",
  "tree-sitter-language",
@@ -4336,8 +4335,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-css"
 version = "0.25.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5cbc5e18f29a2c6d6435891f42569525cf95435a3e01c2f1947abcde178686f"
+source = "git+https://github.com/joeleaver/tree-sitter-css?branch=wasm32-sysroot#622706390be8facd7c162c4394ee87eeb9dba415"
 dependencies = [
  "cc",
  "tree-sitter-language",
@@ -4372,14 +4370,14 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter-language"
-version = "0.1.7"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "009994f150cc0cd50ff54917d5bc8bffe8cad10ca10d81c34da2ec421ae61782"
+checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
 
 [[package]]
 name = "tree-sitter-md"
 version = "0.5.3"
-source = "git+https://github.com/joeleaver/tree-sitter-markdown?branch=wasm32-sysroot#2449c18e680f376017342e76ce43a912b833f947"
+source = "git+https://github.com/joeleaver/tree-sitter-markdown?branch=wasm32-sysroot#6f24cadf508ff28ff0a2054594ed3cdc88567e6c"
 dependencies = [
  "cc",
  "tree-sitter-language",

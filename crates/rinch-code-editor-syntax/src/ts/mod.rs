@@ -1,6 +1,5 @@
 //! The tree-sitter highlighting backend.
 
-mod alloc;
 pub mod languages;
 mod paint;
 mod rope_input;
@@ -66,11 +65,6 @@ impl TreeSitterHighlighter {
         highlight_query: &str,
         theme: Theme,
     ) -> Result<Self, SyntaxError> {
-        // Must precede every other tree-sitter call: on wasm the default
-        // allocator corrupts memory, and swapping it after an allocation would
-        // free foreign pointers. See `alloc`.
-        alloc::install();
-
         let mut parser = Parser::new();
         parser
             .set_language(language)
@@ -161,7 +155,7 @@ impl TreeSitterHighlighter {
         let mut matches = self.cursor.matches(&self.query, tree.root_node(), provider);
 
         while let Some(m) = matches.next() {
-            for capture in m.captures {
+            for capture in m.captures() {
                 let node = capture.node;
                 self.captures.push(Capture {
                     start_byte: node.start_byte(),
