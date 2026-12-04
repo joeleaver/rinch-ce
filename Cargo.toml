@@ -12,9 +12,10 @@ members = [
     "examples/relay",
     "examples/net-demo",
 ]
-# Web demos carry their own Cargo.lock and wasm-tuned [profile] blocks, and must
-# resolve wgpu/winit straight from crates.io rather than through the desktop
-# forks patched in below. Same reason rinch excludes its own *-web examples.
+# Web demos carry their own Cargo.lock and wasm-tuned [profile] blocks (a
+# member's own [profile] is ignored), and build only for wasm32, so a host
+# `cargo test --workspace` could not build them. Rinch excludes its own *-web
+# examples the same way.
 exclude = ["examples/code-editor-web"]
 
 [workspace.package]
@@ -31,19 +32,27 @@ rinch-code-editor-syntax = { path = "crates/rinch-code-editor-syntax" }
 rinch-code-editor-model = { path = "crates/rinch-code-editor-model" }
 rinch-code-editor-collab = { path = "crates/rinch-code-editor-collab" }
 
-# Rinch, tracking `main`.
+# Rinch, pinned by rev.
 #
 # NOT a path dependency on a sibling checkout, which is what this used to be:
 # that made the workspace unbuildable for anyone who had not also cloned rinch
 # next to it, which is to say unconsumable. rinch is not on crates.io, so git is
 # the closest thing to a real dependency available.
 #
-# Deliberately a branch and not a rev: this editor is developed alongside rinch
-# and is meant to follow it. `Cargo.lock` still records the exact commit, so a
-# build here is reproducible until someone runs `cargo update` — but note that a
-# *consumer* of this crate does not use our lockfile, so an application pulling
-# `rinch-code-editor` from git resolves rinch to whatever `main` is that day. If
-# a release ever needs to stand still, pin the rev then.
+# Pinned by rev, the way rinch pins its own git dependencies (its winit and
+# vello forks), and for the reason that matters most to a consumer: an
+# application that pins rinch by rev can use this crate only if both name the
+# SAME rev. Cargo treats `branch = "main"` and `rev = "…"` of one repository as
+# two sources, so a branch here put a second rinch in every such application
+# (and a `rinch::Signal` from one is not the type from the other). Nor can the
+# application redirect a branch to its rev with a `[patch]`: Cargo refuses a
+# patch that points a git source at the same repository ("patches must point to
+# different sources"). A rev here is the one thing that composes.
+#
+# Bump it as rinch moves, by PR, in step with `examples/code-editor-web`
+# (which repeats it, being outside this workspace); the README says how a
+# consumer follows. `578b6b8a2` is rinch `main` of 2026-12-03; the commits after
+# it, to 3cc647ba4, only reorganize rinch-web's browser tests.
 #
 # To build against a local rinch working tree instead — testing an unmerged
 # rinch branch, say — use a `[patch]` in `.cargo/config.toml`; that file is
@@ -51,12 +60,9 @@ rinch-code-editor-collab = { path = "crates/rinch-code-editor-collab" }
 # dependencies.
 #
 # `default-features = false` mirrors rinch's own workspace: "desktop" is never
-# implicit and must be named explicitly by consumers. It is also what keeps the
-# forked wgpu/winit out of a library consumer's tree entirely — they sit behind
-# rinch's `desktop`/`gpu` features, so only an application that turns one on
-# needs the `[patch.crates-io]` block below.
-rinch = { git = "https://github.com/joeleaver/rinch", branch = "main", default-features = false }
-rinch-core = { git = "https://github.com/joeleaver/rinch", branch = "main" }
+# implicit and must be named explicitly by consumers.
+rinch = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e", default-features = false }
+rinch-core = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e" }
 
 # Text storage. char- AND line-indexed, no_std-friendly, wasm-clean.
 # char indexing matches automerge's codepoint-indexed Text exactly, so the
@@ -73,8 +79,6 @@ unicode-segmentation = "1"
 
 # Syntax
 tree-sitter = "0.26.11"
-tree-sitter-highlight = "0.26.11"
-tree-sitter-language = "0.1"
 
 # Grammars. Each is optional and gated behind its own feature in
 # rinch-code-editor-syntax, so a web build only pays for the languages it uses.
@@ -106,10 +110,13 @@ tree-sitter-md = "0.5"
 # crate converts at its boundary and pins the new invariant with its own test.
 yrs = { version = "0.27", features = ["sync"] }
 
-thiserror = "1"
-
-# Required for desktop builds against rinch: its renderer depends on forked
-# wgpu/winit. Downstream consumers must copy this block verbatim (AGENTS.md).
+# Required for any build that compiles a grammar for wasm32. A `[patch]` only
+# takes effect from the top-level workspace, so a downstream application that
+# turns on a `lang-*` feature and builds for the web must copy this block.
+#
+# rinch's forked wgpu/winit used to be patched here too. rinch now depends on
+# those forks directly, pinned by rev, so neither this workspace nor a consumer
+# needs any patch for them.
 #
 # The tree-sitter-* forks add one thing each: the wasm32-unknown-unknown header
 # path that tree-sitter-language already publishes but the grammars never read.
@@ -129,14 +136,3 @@ tree-sitter-md = { git = "https://github.com/joeleaver/tree-sitter-markdown", br
 # provide neither. See the fork's commit for why both substitutions are exact.
 tree-sitter-html = { git = "https://github.com/joeleaver/tree-sitter-html", branch = "wasm32-sysroot" }
 # tree-sitter-css needs no fork -- it already builds for wasm32 unmodified.
-wgpu = { git = "https://github.com/joeleaver/wgpu-fork", branch = "rinch-patch" }
-wgpu-core = { git = "https://github.com/joeleaver/wgpu-fork", branch = "rinch-patch" }
-wgpu-hal = { git = "https://github.com/joeleaver/wgpu-fork", branch = "rinch-patch" }
-wgpu-types = { git = "https://github.com/joeleaver/wgpu-fork", branch = "rinch-patch" }
-naga = { git = "https://github.com/joeleaver/wgpu-fork", branch = "rinch-patch" }
-winit = { git = "https://github.com/joeleaver/winit-fork", branch = "rinch-patch" }
-winit-core = { git = "https://github.com/joeleaver/winit-fork", branch = "rinch-patch" }
-winit-common = { git = "https://github.com/joeleaver/winit-fork", branch = "rinch-patch" }
-winit-wayland = { git = "https://github.com/joeleaver/winit-fork", branch = "rinch-patch" }
-winit-x11 = { git = "https://github.com/joeleaver/winit-fork", branch = "rinch-patch" }
-dpi = { git = "https://github.com/joeleaver/winit-fork", branch = "rinch-patch" }

@@ -34,15 +34,18 @@ resolve to the same `rinch` instance.** If they end up on two different versions
 distinct crates and a `rinch::Signal` from one will not be the same type as from
 the other. So:
 
-- **We depend on `rinch` with a wide version range and no default features.**
-  The editor never turns on a rendering backend; picking `desktop` or `web` is
-  the application's decision, exactly as a peer dependency should behave.
-- **We do not vendor or re-`[patch]` rinch.** rinch's desktop builds require a
-  `[patch.crates-io]` block for its forked `wgpu`/`winit`; that belongs in the
-  *application's* manifest (any desktop rinch app already carries it) and, being
-  a `[patch]`, it applies workspace-wide and unifies the editor's `rinch` with
-  the app's. Bundling our own copy would fork the framework and break type
-  identity.
+- **We pin `rinch` by git rev, and your application names the same rev.**
+  rinch is not on crates.io, so there is no version range to share; the rev
+  printed in this repository's root `Cargo.toml` is the one to use. A
+  `branch = "main"` and a `rev` of the same repository are two sources to Cargo,
+  and Cargo will not `[patch]` one into the other (a patch must point to a
+  different source), so matching the rev is the way to one instance. When you
+  bump rinch, bump this crate to a commit that pins the same rinch rev.
+- **We depend on `rinch` with no default features.** The editor never turns on
+  a rendering backend; picking `desktop` or `web` is the application's
+  decision, exactly as a peer dependency should behave.
+- **We do not vendor or re-export rinch.** Bundling our own copy would fork the
+  framework and break type identity.
 
 If you see errors about mismatched `rinch` types, the cause is almost always two
 `rinch` instances in the tree — check `cargo tree -d rinch`.
