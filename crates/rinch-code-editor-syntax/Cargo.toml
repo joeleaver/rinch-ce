@@ -26,6 +26,7 @@ tree-sitter-json = { workspace = true, optional = true }
 tree-sitter-toml-ng = { workspace = true, optional = true }
 tree-sitter-yaml = { workspace = true, optional = true }
 tree-sitter-md = { workspace = true, optional = true }
+tree-sitter-jinja = { workspace = true, optional = true }
 
 [features]
 default = []
@@ -40,6 +41,9 @@ lang-json = ["tree-sitter", "dep:tree-sitter-json"]
 lang-toml = ["tree-sitter", "dep:tree-sitter-toml-ng"]
 lang-yaml = ["tree-sitter", "dep:tree-sitter-yaml"]
 lang-markdown = ["tree-sitter", "dep:tree-sitter-md"]
+# Jinja templates (MiniJinja, Jinja2, Nunjucks-style), with the HTML between the
+# tags highlighted as HTML — hence lang-html.
+lang-jinja = ["lang-html", "dep:tree-sitter-jinja"]
 
 all-languages = [
     "lang-rust",
@@ -51,6 +55,7 @@ all-languages = [
     "lang-toml",
     "lang-yaml",
     "lang-markdown",
+    "lang-jinja",
 ]
 
 [lints.rust]

@@ -3148,6 +3148,7 @@ dependencies = [
  "tree-sitter-css",
  "tree-sitter-html",
  "tree-sitter-javascript",
+ "tree-sitter-jinja",
  "tree-sitter-json",
  "tree-sitter-md",
  "tree-sitter-rust",
@@ -4356,6 +4357,16 @@ version = "0.25.0"
 source = "git+https://github.com/joeleaver/tree-sitter-javascript?branch=wasm32-sysroot#b859e7b8f8e0ba3be8b54c1e0166116b88322d66"
 dependencies = [
  "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-jinja"
+version = "0.13.1"
+source = "git+https://github.com/joeleaver/tree-sitter-jinja?branch=wasm32-sysroot#0004c3357e20739b241939b6dbae8547b70c18a4"
+dependencies = [
+ "cc",
+ "tree-sitter",
  "tree-sitter-language",
 ]
 

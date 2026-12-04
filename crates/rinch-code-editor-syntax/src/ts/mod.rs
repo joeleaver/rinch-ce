@@ -1,5 +1,6 @@
 //! The tree-sitter highlighting backend.
 
+mod injection;
 pub mod languages;
 mod paint;
 mod rope_input;
@@ -8,6 +9,7 @@ use crate::highlighter::Highlighter;
 use crate::line_tokens::LineTokens;
 use crate::theme::Theme;
 use crate::token::TokenMetadata;
+use injection::InjectedLayer;
 use languages::LanguageConfig;
 use paint::Capture;
 use rinch_code_editor_buffer::{Buffer, Change};
@@ -55,6 +57,9 @@ pub struct TreeSitterHighlighter {
     cursor: QueryCursor,
     captures: Vec<Capture>,
     scratch: Vec<TokenMetadata>,
+    /// The language parsed across parts of this one's documents, for a
+    /// language that has one (see [`languages::CombinedInjection`]).
+    injected: Option<InjectedLayer>,
 }
 
 impl TreeSitterHighlighter {
@@ -86,12 +91,42 @@ impl TreeSitterHighlighter {
             cursor: QueryCursor::new(),
             captures: Vec::new(),
             scratch: Vec::new(),
+            injected: None,
         })
     }
 
-    /// Build a highlighter for one of the bundled languages.
+    /// Build a highlighter for one of the bundled languages, including the
+    /// language it injects, if it has one.
+    ///
+    /// # Panics
+    ///
+    /// If the injected language is not registered. Each language's cargo
+    /// feature turns on the features of the languages it injects, and a test
+    /// checks every injection names a registered language, so this is a
+    /// packaging error, not one a document can cause.
     pub fn for_language(config: &LanguageConfig, theme: Theme) -> Result<Self, SyntaxError> {
-        Self::new(&config.grammar(), config.highlights, theme)
+        let host = config.grammar();
+        let injected = config
+            .injection
+            .map(|injection| {
+                let inner = languages::by_name(injection.language).unwrap_or_else(|| {
+                    panic!(
+                        "{} injects {}, which this build does not register",
+                        config.name, injection.language
+                    )
+                });
+                InjectedLayer::new(
+                    &host,
+                    &injection,
+                    &inner.grammar(),
+                    inner.highlights,
+                    &theme,
+                )
+            })
+            .transpose()?;
+        let mut highlighter = Self::new(&host, config.highlights, theme)?;
+        highlighter.injected = injected;
+        Ok(highlighter)
     }
 
     /// The current parse tree, if the buffer has been parsed.
@@ -120,14 +155,18 @@ impl TreeSitterHighlighter {
             let removed = inverse.text.as_str();
             let inserted = edit.text.as_str();
 
-            tree.edit(&InputEdit {
+            let input_edit = InputEdit {
                 start_byte,
                 old_end_byte: start_byte + removed.len(),
                 new_end_byte: start_byte + inserted.len(),
                 start_position,
                 old_end_position: rope_input::advance_point(start_position, removed),
                 new_end_position: rope_input::advance_point(start_position, inserted),
-            });
+            };
+            tree.edit(&input_edit);
+            if let Some(injected) = self.injected.as_mut() {
+                injected.edit(&input_edit);
+            }
         }
     }
 
@@ -138,7 +177,7 @@ impl TreeSitterHighlighter {
             return;
         };
 
-        self.cursor.set_byte_range(bytes);
+        self.cursor.set_byte_range(bytes.clone());
         let provider = rope_input::RopeProvider(buffer.rope());
         let mut matches = self.cursor.matches(&self.query, tree.root_node(), provider);
 
@@ -152,6 +191,9 @@ impl TreeSitterHighlighter {
                     metadata: self.capture_metadata[capture.index as usize],
                 });
             }
+        }
+        if let Some(injected) = self.injected.as_mut() {
+            injected.collect_captures(buffer, bytes, &mut self.captures);
         }
         paint::sort_captures(&mut self.captures);
     }
@@ -173,6 +215,11 @@ impl TreeSitterHighlighter {
 impl Highlighter for TreeSitterHighlighter {
     fn reset(&mut self, buffer: &Buffer) {
         self.tree = rope_input::parse(&mut self.parser, buffer, None);
+        if let Some(injected) = self.injected.as_mut() {
+            // Not incremental: a reset is a new document.
+            injected.clear();
+            injected.reparse(buffer, self.tree.as_ref());
+        }
     }
 
     fn apply_change(&mut self, buffer: &Buffer, change: &Change) {
@@ -188,6 +235,9 @@ impl Highlighter for TreeSitterHighlighter {
         if self.tree.is_none() {
             // A failed parse would otherwise leave stale highlighting in place.
             self.tree = rope_input::parse(&mut self.parser, buffer, None);
+        }
+        if let Some(injected) = self.injected.as_mut() {
+            injected.reparse(buffer, self.tree.as_ref());
         }
     }
 
@@ -238,6 +288,9 @@ impl Highlighter for TreeSitterHighlighter {
             .iter()
             .map(|name| theme.resolve(name))
             .collect();
+        if let Some(injected) = self.injected.as_mut() {
+            injected.set_theme(&theme);
+        }
         self.theme = theme;
     }
 }

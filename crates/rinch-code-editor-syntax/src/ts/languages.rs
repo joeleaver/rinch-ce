@@ -26,6 +26,25 @@ pub struct LanguageConfig {
     grammar: fn() -> Language,
     /// Contents of the grammar's `highlights.scm`.
     pub highlights: &'static str,
+    /// Another language parsed across parts of this one's documents, such as
+    /// the HTML between a template's tags.
+    pub injection: Option<CombinedInjection>,
+}
+
+/// A second language parsed across parts of a host document as **one**
+/// document — tree-sitter's *combined* injection, which is what a template
+/// needs. The HTML of `<a href="{{ url }}">` is split by the Jinja tag, and
+/// parsed piece by piece it would be two broken fragments; parsed as one, with
+/// the tag left out, it is a well-formed `<a href="">` whose attribute value
+/// spans the tag.
+#[derive(Clone, Copy, Debug)]
+pub struct CombinedInjection {
+    /// The injected language's [`LanguageConfig::name`]. Its feature must be
+    /// on whenever the host's is, which the host's feature guarantees.
+    pub language: &'static str,
+    /// Host node kinds whose text, taken together in document order, is the
+    /// injected document.
+    pub nodes: &'static [&'static str],
 }
 
 impl LanguageConfig {
@@ -52,6 +71,18 @@ macro_rules! language {
             file_extensions: &[$($ext),*],
             grammar: || $lang,
             highlights: $highlights,
+            injection: None,
+        }
+    };
+    ($feature:literal, $name:literal, [$($ext:literal),* $(,)?], $lang:expr, $highlights:expr,
+     injection: $injection:expr $(,)?) => {
+        #[cfg(feature = $feature)]
+        LanguageConfig {
+            name: $name,
+            file_extensions: &[$($ext),*],
+            grammar: || $lang,
+            highlights: $highlights,
+            injection: Some($injection),
         }
     };
 }
@@ -130,6 +161,19 @@ pub static LANGUAGES: &[LanguageConfig] = &[
         tree_sitter_md::LANGUAGE.into(),
         tree_sitter_md::HIGHLIGHT_QUERY_BLOCK,
     ),
+    language!(
+        "lang-jinja",
+        "jinja",
+        ["j2", "jinja", "jinja2"],
+        tree_sitter_jinja::language(),
+        include_str!("../../queries/jinja/highlights.scm"),
+        // `content` is the text between tags; `raw_body` is the inside of
+        // `{% raw %}`, which the template outputs verbatim, so it is HTML too.
+        injection: CombinedInjection {
+            language: "html",
+            nodes: &["content", "raw_body"],
+        },
+    ),
 ];
 
 /// Look up a language by its stable name.
@@ -168,6 +212,30 @@ mod tests {
             tree_sitter::Query::new(&grammar, lang.highlights).unwrap_or_else(|e| {
                 panic!("{}: highlight query failed to compile: {e}", lang.name)
             });
+        }
+    }
+
+    #[test]
+    fn every_injection_names_a_registered_language_and_real_nodes() {
+        for lang in LANGUAGES {
+            let Some(injection) = lang.injection else {
+                continue;
+            };
+            assert!(
+                by_name(injection.language).is_some(),
+                "{} injects {}, which is not registered",
+                lang.name,
+                injection.language
+            );
+            let grammar = lang.grammar();
+            for kind in injection.nodes {
+                assert_ne!(
+                    grammar.id_for_node_kind(kind, true),
+                    0,
+                    "{} has no node kind {kind}",
+                    lang.name
+                );
+            }
         }
     }
 
