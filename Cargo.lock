@@ -3154,6 +3154,7 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-toml-ng",
  "tree-sitter-typescript",
+ "tree-sitter-xml",
  "tree-sitter-yaml",
 ]
 
@@ -4416,6 +4417,15 @@ dependencies = [
 name = "tree-sitter-typescript"
 version = "0.23.2"
 source = "git+https://github.com/joeleaver/tree-sitter-typescript?branch=wasm32-sysroot#9bcd9cfd20cf5c5ace5198fdf344d797e680d2fc"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-xml"
+version = "0.7.0"
+source = "git+https://github.com/joeleaver/tree-sitter-xml?branch=wasm32-sysroot#c2f199cf7561fa0b3a74862599ca84f3000bf260"
 dependencies = [
  "cc",
  "tree-sitter-language",

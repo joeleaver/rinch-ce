@@ -174,6 +174,17 @@ pub static LANGUAGES: &[LanguageConfig] = &[
             nodes: &["content", "raw_body"],
         },
     ),
+    // The crate also ships a DTD grammar; a standalone `.dtd` file is rare
+    // enough in practice that it is not registered. An internal DTD subset
+    // inside an XML document's `<!DOCTYPE … [ … ]>` is part of the XML grammar
+    // itself, so it highlights either way.
+    language!(
+        "lang-xml",
+        "xml",
+        ["xml", "svg", "xsd", "xsl", "xslt"],
+        tree_sitter_xml::LANGUAGE_XML.into(),
+        tree_sitter_xml::XML_HIGHLIGHT_QUERY,
+    ),
 ];
 
 /// Look up a language by its stable name.
