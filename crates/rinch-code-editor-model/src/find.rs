@@ -168,6 +168,9 @@ impl FindState {
                 .or_else(|| {
                     searcher.find_last_before_except(text, buffer, buffer.len_chars(), except)
                 })
+                // The caret's own empty match is the only one: it is found, as
+                // `select_next` finds it.
+                .or_else(|| searcher.find_last_before(text, buffer, buffer.len_chars()))
         };
         select(model, found)
     }

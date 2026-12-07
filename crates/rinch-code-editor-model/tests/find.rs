@@ -286,3 +286,12 @@ fn replace_all_leaves_a_caret_a_caret() {
     assert_eq!(m.text(), "// ab\n// cd");
     assert_eq!(selected(&m), 9..9, "after the text inserted at it");
 }
+
+#[test]
+fn both_directions_find_a_lone_empty_match_at_the_caret() {
+    let mut m = model("ab");
+    let mut f = regex("^");
+    m.set_cursor(0);
+    assert_eq!(f.select_next(&mut m), Some(0..0));
+    assert_eq!(f.select_prev(&mut m), Some(0..0));
+}
