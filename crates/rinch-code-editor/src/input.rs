@@ -23,6 +23,7 @@ use rinch_code_editor_model::{EditorModel, Grid, Motion, Selection, Selections};
 
 use crate::autoscroll::AutoScroll;
 use crate::clipboard;
+use crate::find::{self, Find};
 use crate::focus::{self, EditorId};
 use crate::mouse::{ClickCounter, GestureStart};
 use crate::styles::LINE_HEIGHT;
@@ -95,6 +96,8 @@ pub(crate) struct InputCtx {
     /// after this editor gains or loses focus. The component points it at the
     /// `on_change` prop; a collaborative embedder is what listens.
     pub on_change: Rc<dyn Fn()>,
+    /// The find widget's state and controls. See [`mod@crate::find`].
+    pub find: Find,
 }
 
 impl InputCtx {
@@ -122,6 +125,14 @@ impl InputCtx {
         (self.on_change)();
     }
 
+    /// Stop the drag auto-scroller, if one is running: on unmount, on losing
+    /// the keyboard, and when another document is shown.
+    pub fn stop_drag_scroll(&self) {
+        if let Some(scroller) = self.scroller.borrow_mut().take() {
+            scroller.stop();
+        }
+    }
+
     /// Claim the keyboard for this editor, taking it from any sibling.
     pub fn take_focus(&self) {
         focus::focus(self.id);
@@ -131,6 +142,11 @@ impl InputCtx {
 /// Drive one editor from one key event. Called by the shared interceptor in
 /// [`mod@crate::focus`], which has already decided this editor owns the key.
 pub(crate) fn handle_key(ctx: &InputCtx, ev: &KeyEventData) -> bool {
+    // The find shortcuts first: they act on the widget, not the text, and do
+    // their own repainting.
+    if let Some(consumed) = find::editor_key(ctx, ev) {
+        return consumed;
+    }
     // A page is the count of fully visible lines, measured fresh each press
     // so it tracks the window size for free (Monaco's pageSize).
     let page_lines = {

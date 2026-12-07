@@ -27,6 +27,11 @@ fn ranges(q: SearchQuery, text: &str) -> Vec<std::ops::Range<usize>> {
     searcher(q).find_all(text, usize::MAX).0
 }
 
+/// A char range, spelled so a one-match list reads as a list of ranges.
+fn r(start: usize, end: usize) -> std::ops::Range<usize> {
+    start..end
+}
+
 #[test]
 fn an_empty_query_matches_nothing() {
     assert!(query("").compile().unwrap().is_none());
@@ -59,7 +64,7 @@ fn case_folding_is_unicode_aware() {
 #[test]
 fn matches_are_char_ranges_not_bytes() {
     // "é" and "😀" are several bytes each: the range must count chars.
-    assert_eq!(ranges(query("x"), "é😀x"), [2..3]);
+    assert_eq!(ranges(query("x"), "é😀x"), [r(2, 3)]);
 }
 
 #[test]
@@ -98,7 +103,7 @@ fn a_rejected_whole_word_match_does_not_hide_a_valid_one_inside_it() {
         whole_word: true,
         ..query("aa")
     };
-    assert_eq!(ranges(q.clone(), "aaa aa"), [4..6]);
+    assert_eq!(ranges(q.clone(), "aaa aa"), [r(4, 6)]);
     // A regex whose first candidate (`xfoo` at 1) is rejected, while a
     // later start inside the same run would also fail: the next word fits.
     let q = SearchQuery {
@@ -133,7 +138,7 @@ fn a_regex_can_span_lines() {
         regex: true,
         ..query(r"a\nb")
     };
-    assert_eq!(ranges(q, "a\nb a\nc"), [0..3]);
+    assert_eq!(ranges(q, "a\nb a\nc"), [r(0, 3)]);
 }
 
 #[test]

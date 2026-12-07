@@ -19,8 +19,10 @@ use rinch_code_editor_model::{EditorModel, Grid, RemotePresence};
 // Imported by name, not called through a module path: the rsx `for` macro
 // captures and clones the idents its iterator expression names, and a module
 // path is not a value.
+use crate::find::Find;
+use crate::find::styles::match_rect_style;
 use crate::presence::{ChipClock, remote_carets, remote_chips, remote_dots, remote_rects};
-use crate::render::{selection_rects, text_rows};
+use crate::render::{match_rects, selection_rects, text_rows};
 use crate::styles::{
     caret_style, current_line_style, layers_style, line_style, remote_caret_style,
     remote_chip_style, remote_dot_style, remote_sel_rect_style, sel_rect_style,
@@ -51,6 +53,8 @@ pub(crate) struct Layers<F: Fn() + 'static> {
     pub stop_after: Signal<usize>,
     /// The hidden span whose width measures one monospace cell.
     pub probe: NodeHandle,
+    /// The find widget, whose matches are drawn here.
+    pub find: Find,
     /// Mouse placement and drag selection; see [`crate::mouse::text_mousedown`].
     pub on_mousedown: F,
 }
@@ -80,6 +84,7 @@ pub(crate) fn layer_stack<F: Fn() + 'static>(
         theme,
         stop_after,
         probe,
+        find,
         on_mousedown: on_text_mousedown,
     } = l;
 
@@ -111,6 +116,25 @@ pub(crate) fn layer_stack<F: Fn() + 'static>(
 
             // Collaborators' selections (z 1) — emitted after the local ones so
             // that at equal depth, DOM order puts a peer's tint over yours.
+            // Find matches: after the selection, at its depth, so a match
+            // shows over a selection (see `find_styles::match_rect_style`).
+            for rect in match_rects(version, visible, &find, &model, grid) {
+                div {
+                    key: rect.key.clone(),
+                    style: {
+                        move || {
+                            match_rect_style(
+                                rect.line,
+                                rect.start_vcol,
+                                rect.end_vcol,
+                                cell_w.get(),
+                                rect.current,
+                            )
+                        }
+                    },
+                }
+            }
+
             for rect in remote_rects(version, visible, peers, &model, grid) {
                 div {
                     key: format!("{}:{}", rect.peer, rect.span.line),

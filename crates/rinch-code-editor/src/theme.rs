@@ -23,6 +23,16 @@
 //! | `--rce-caret` | the caret | [`Chrome::caret`] |
 //! | `--rce-overflow-background` | the "Show more" chip on a capped long line | [`Chrome::overflow_background`] |
 //! | `--rce-overflow-foreground` | its text | [`Chrome::overflow_foreground`] |
+//! | `--rce-find-match` | every match of the find widget's query | [`Chrome::find_match`] |
+//! | `--rce-find-match-current` | the match the selection is on | [`Chrome::find_match_current`] |
+//! | `--rce-find-match-border` | its outline | [`Chrome::find_match_border`] |
+//! | `--rce-widget-background` | the find widget | [`Chrome::widget_background`] |
+//! | `--rce-widget-foreground` | its text and icons | [`Chrome::widget_foreground`] |
+//! | `--rce-widget-border` | its edge, and its fields' edges | [`Chrome::widget_border`] |
+//! | `--rce-input-background` | its text fields | [`Chrome::input_background`] |
+//! | `--rce-toggle-active` | a switched-on toggle (match case, whole word, regex) | [`Chrome::toggle_active`] |
+//! | `--rce-toggle-active-border` | that toggle's edge | [`Chrome::toggle_active_border`] |
+//! | `--rce-error` | an invalid regex: its field's edge and the message | [`Chrome::error`] |
 //!
 //! Set any of them on an ancestor — `--rce-background: var(--app-surface)` —
 //! and it wins over the theme, with no specificity to fight: the editor's
@@ -48,6 +58,20 @@ pub struct Chrome {
     pub caret: Rgba,
     pub overflow_background: Rgba,
     pub overflow_foreground: Rgba,
+    /// Every visible match of the find widget's query, drawn under the text
+    /// and over the selection — so give it some transparency.
+    pub find_match: Rgba,
+    /// The match the selection is on: the one *next*, *previous* and
+    /// *replace* act on. Also drawn over the selection.
+    pub find_match_current: Rgba,
+    pub find_match_border: Rgba,
+    pub widget_background: Rgba,
+    pub widget_foreground: Rgba,
+    pub widget_border: Rgba,
+    pub input_background: Rgba,
+    pub toggle_active: Rgba,
+    pub toggle_active_border: Rgba,
+    pub error: Rgba,
 }
 
 /// A complete colour scheme for the editor: syntax tokens and chrome.
@@ -85,6 +109,16 @@ impl EditorTheme {
                 caret: Rgba::rgb(0xae, 0xaf, 0xad),
                 overflow_background: Rgba::rgb(0x0e, 0x63, 0x9c),
                 overflow_foreground: Rgba::rgb(0xff, 0xff, 0xff),
+                find_match: Rgba::new(0xea, 0x5c, 0x00, 0x55),
+                find_match_current: Rgba::new(0x51, 0x5c, 0x6a, 0xcc),
+                find_match_border: Rgba::rgb(0x8a, 0x9a, 0xae),
+                widget_background: Rgba::rgb(0x25, 0x25, 0x26),
+                widget_foreground: Rgba::rgb(0xcc, 0xcc, 0xcc),
+                widget_border: Rgba::rgb(0x45, 0x45, 0x45),
+                input_background: Rgba::rgb(0x3c, 0x3c, 0x3c),
+                toggle_active: Rgba::new(0x24, 0x89, 0xdb, 0x82),
+                toggle_active_border: Rgba::rgb(0x00, 0x7a, 0xcc),
+                error: Rgba::rgb(0xf4, 0x87, 0x71),
             },
         }
     }
@@ -107,6 +141,16 @@ impl EditorTheme {
                 caret: Rgba::rgb(0x00, 0x00, 0x00),
                 overflow_background: Rgba::rgb(0x00, 0x7a, 0xcc),
                 overflow_foreground: Rgba::rgb(0xff, 0xff, 0xff),
+                find_match: Rgba::new(0xea, 0x5c, 0x00, 0x55),
+                find_match_current: Rgba::new(0xa8, 0xac, 0x94, 0xcc),
+                find_match_border: Rgba::rgb(0x6e, 0x74, 0x66),
+                widget_background: Rgba::rgb(0xf3, 0xf3, 0xf3),
+                widget_foreground: Rgba::rgb(0x61, 0x61, 0x61),
+                widget_border: Rgba::rgb(0xc8, 0xc8, 0xc8),
+                input_background: Rgba::rgb(0xff, 0xff, 0xff),
+                toggle_active: Rgba::new(0x00, 0x90, 0xf1, 0x33),
+                toggle_active_border: Rgba::rgb(0x00, 0x7a, 0xcc),
+                error: Rgba::rgb(0xa1, 0x26, 0x0d),
             },
         }
     }
@@ -125,6 +169,16 @@ impl EditorTheme {
             ("caret", c.caret),
             ("overflow-background", c.overflow_background),
             ("overflow-foreground", c.overflow_foreground),
+            ("find-match", c.find_match),
+            ("find-match-current", c.find_match_current),
+            ("find-match-border", c.find_match_border),
+            ("widget-background", c.widget_background),
+            ("widget-foreground", c.widget_foreground),
+            ("widget-border", c.widget_border),
+            ("input-background", c.input_background),
+            ("toggle-active", c.toggle_active),
+            ("toggle-active-border", c.toggle_active_border),
+            ("error", c.error),
         ]
         .iter()
         .map(|(name, color)| format!("--rce-default-{name}:{};", color.to_css()))
@@ -149,6 +203,24 @@ pub(crate) mod var {
         "var(--rce-overflow-background, var(--rce-default-overflow-background))";
     pub(crate) const OVERFLOW_FOREGROUND: &str =
         "var(--rce-overflow-foreground, var(--rce-default-overflow-foreground))";
+    pub(crate) const FIND_MATCH: &str = "var(--rce-find-match, var(--rce-default-find-match))";
+    pub(crate) const FIND_MATCH_CURRENT: &str =
+        "var(--rce-find-match-current, var(--rce-default-find-match-current))";
+    pub(crate) const FIND_MATCH_BORDER: &str =
+        "var(--rce-find-match-border, var(--rce-default-find-match-border))";
+    pub(crate) const WIDGET_BACKGROUND: &str =
+        "var(--rce-widget-background, var(--rce-default-widget-background))";
+    pub(crate) const WIDGET_FOREGROUND: &str =
+        "var(--rce-widget-foreground, var(--rce-default-widget-foreground))";
+    pub(crate) const WIDGET_BORDER: &str =
+        "var(--rce-widget-border, var(--rce-default-widget-border))";
+    pub(crate) const INPUT_BACKGROUND: &str =
+        "var(--rce-input-background, var(--rce-default-input-background))";
+    pub(crate) const TOGGLE_ACTIVE: &str =
+        "var(--rce-toggle-active, var(--rce-default-toggle-active))";
+    pub(crate) const TOGGLE_ACTIVE_BORDER: &str =
+        "var(--rce-toggle-active-border, var(--rce-default-toggle-active-border))";
+    pub(crate) const ERROR: &str = "var(--rce-error, var(--rce-default-error))";
 }
 
 fn hex(s: &str) -> Rgba {
@@ -304,7 +376,7 @@ mod tests {
             props.contains("--rce-default-selection:#add6ff;"),
             "{props}"
         );
-        assert_eq!(props.matches("--rce-default-").count(), 9);
+        assert_eq!(props.matches("--rce-default-").count(), 19);
     }
 
     #[test]
@@ -320,6 +392,16 @@ mod tests {
             var::CARET,
             var::OVERFLOW_BACKGROUND,
             var::OVERFLOW_FOREGROUND,
+            var::FIND_MATCH,
+            var::FIND_MATCH_CURRENT,
+            var::FIND_MATCH_BORDER,
+            var::WIDGET_BACKGROUND,
+            var::WIDGET_FOREGROUND,
+            var::WIDGET_BORDER,
+            var::INPUT_BACKGROUND,
+            var::TOGGLE_ACTIVE,
+            var::TOGGLE_ACTIVE_BORDER,
+            var::ERROR,
         ] {
             let name = v
                 .strip_prefix("var(--rce-")

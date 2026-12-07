@@ -35,6 +35,11 @@ fn selected(m: &EditorModel) -> std::ops::Range<usize> {
     m.selections().primary().range()
 }
 
+/// A char range, spelled so a one-match list reads as a list of ranges.
+fn r(start: usize, end: usize) -> std::ops::Range<usize> {
+    start..end
+}
+
 #[test]
 fn next_selects_the_match_after_the_caret_and_wraps() {
     let mut m = model("ab ab ab");
@@ -115,7 +120,7 @@ fn the_count_says_when_nothing_is_typed_or_the_regex_is_bad() {
 fn matches_follow_edits_to_the_document() {
     let mut m = model("cat");
     let mut f = find("cat");
-    assert_eq!(f.matches(&m), [0..3]);
+    assert_eq!(f.matches(&m), [r(0, 3)]);
     m.set_cursor(3);
     m.insert(" cat");
     assert_eq!(f.matches(&m), [0..3, 4..7]);
@@ -127,9 +132,9 @@ fn invalidate_forgets_a_different_documents_matches() {
     let a = model("cat");
     let b = model("dog cat");
     let mut f = find("cat");
-    assert_eq!(f.matches(&a), [0..3]);
+    assert_eq!(f.matches(&a), [r(0, 3)]);
     f.invalidate();
-    assert_eq!(f.matches(&b), [4..7]);
+    assert_eq!(f.matches(&b), [r(4, 7)]);
 }
 
 #[test]

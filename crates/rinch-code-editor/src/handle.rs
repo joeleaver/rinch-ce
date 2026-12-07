@@ -302,6 +302,12 @@ impl EditorHandle {
         self.snapshot().map(|a| a.ctx.scroll_top)
     }
 
+    /// The editor's find widget controller.
+    #[cfg(test)]
+    pub(crate) fn find_ctx(&self) -> Option<InputCtx> {
+        self.snapshot().map(|a| a.ctx)
+    }
+
     /// The live long-line rendering cap.
     #[cfg(test)]
     pub(crate) fn render_cap(&self) -> Option<usize> {

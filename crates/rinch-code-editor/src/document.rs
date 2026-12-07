@@ -291,9 +291,7 @@ impl Showing {
         // What belonged to the view of the outgoing document.
         self.epoch.set(self.epoch.get().wrapping_add(1));
         self.revealer.clear();
-        if let Some(scroller) = ctx.scroller.borrow_mut().take() {
-            scroller.stop();
-        }
+        ctx.stop_drag_scroll();
         *ctx.gesture.borrow_mut() = None;
         *ctx.clicks.borrow_mut() = ClickCounter::new();
 
@@ -306,6 +304,10 @@ impl Showing {
         outgoing.push_undo_stop();
         let previous = self.current.replace(next.clone());
         previous.park(outgoing, leaving);
+        // What the find widget found was found in the outgoing document. Only
+        // now, with the incoming one in the cell, or the repaint this sets off
+        // would search the outgoing one again.
+        ctx.find.document_switched();
 
         // Repaint with the incoming document, then put its view back. Every
         // write here flushes the render, which reads the cell — already the

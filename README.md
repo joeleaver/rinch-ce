@@ -141,7 +141,8 @@ in only the grammars you use; Jinja templates get their HTML highlighted too, th
 JavaScript inside a template's `<style>` or `<script>`),
 fixed-height vertical virtualization, horizontal
 scrolling with caret reveal and drag auto-scroll, mouse selection with Monaco's
-multi-click gestures, clipboard with Monaco's line semantics, caret blink, and
+multi-click gestures, clipboard with Monaco's line semantics, caret blink, find
+and replace (match case, whole word, regex, replace all as one undo step), and
 collaborative editing with remote carets and name labels — in-process and over a
 websocket.
 

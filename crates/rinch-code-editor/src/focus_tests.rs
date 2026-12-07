@@ -60,6 +60,7 @@ impl Mounted {
                 gesture: Rc::new(RefCell::new(None)),
                 scroller: Rc::new(RefCell::new(None)),
                 doc_epoch: Rc::default(),
+                find: crate::find::Find::new(),
                 on_change: Rc::new(|| {}),
             };
             register(id, ctx);
