@@ -47,22 +47,27 @@
 mod clipboard;
 mod collab;
 mod cursor;
+mod find;
 mod geometry;
 mod graphemes;
 mod model;
 mod presence;
+mod replace;
+mod search;
 mod select;
 mod spans;
 mod width;
 
 pub use clipboard::ClipboardPayload;
 pub use cursor::Motion;
+pub use find::{FindState, FindStatus, MAX_MATCHES};
 pub use geometry::Grid;
 pub use model::{EditKind, EditSummary, EditorModel};
 pub use presence::{
     PresenceCaret, PresenceRect, RemotePresence, TINT_ALPHA, presence_carets, presence_rects,
     readable_on, with_alpha,
 };
+pub use search::{ReplaceTemplate, SearchError, SearchQuery, Searcher};
 pub use select::{extend_from, line_drag, line_range_at, word_drag, word_range_at};
 pub use spans::{LineSpan, selection_spans};
 pub use width::{DocumentWidth, max_visual_columns};

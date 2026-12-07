@@ -73,6 +73,7 @@ ropey = "1.6"
 
 # Unicode display width for the monospace grid: full-width (CJK) glyphs are two
 # cells, combining marks zero. Pure tables, no_std, wasm-clean.
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 unicode-width = "0.2"
 
 # Grapheme-cluster segmentation so the caret and delete step over a \r\n or a

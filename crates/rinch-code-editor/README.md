@@ -86,6 +86,22 @@ at a time, and outlives the editor: one shown again after a remount comes
 back as it was left. The editor's `read_only` and `theme` apply to whichever
 document it shows.
 
+### Find and replace
+
+Every editor has Monaco's find widget built in, with no wiring. Ctrl+F opens
+it (seeded from the selection, or the word at the caret); Ctrl+H, or
+Ctrl+Alt+F on macOS where Cmd+H hides the app, opens it with the replace row.
+Enter and Shift+Enter, F3 and Shift+F3, or Cmd+G step between matches, wrapping
+at the ends; Escape closes it and gives the keyboard back to the text. Alt+C,
+Alt+W and Alt+R toggle match case, whole word and regular expressions. In the
+replace field Enter replaces the current match and Ctrl+Alt+Enter replaces all
+of them, as one undo step. A regular-expression replacement may use `$1`, `$&`
+and `$$`, and `\n` / `\t`. A read-only editor finds but doesn't replace.
+
+The search itself lives in the model crate (`FindState`, `SearchQuery`,
+`EditorModel::replace_ranges`), free of rinch, for anything that wants it
+without the widget.
+
 ### Colours: light, dark, or yours
 
 The `theme` prop takes an `EditorTheme`: `EditorTheme::dark()` (VS Code's
@@ -109,8 +125,11 @@ your own design tokens from any ancestor without a theme at all:
 
 The properties are `--rce-background`, `--rce-foreground`,
 `--rce-gutter-background`, `--rce-line-number`, `--rce-current-line`,
-`--rce-selection`, `--rce-caret`, `--rce-overflow-background` and
-`--rce-overflow-foreground`. Token colours come only from the theme, with one
+`--rce-selection`, `--rce-caret`, `--rce-overflow-background`,
+`--rce-overflow-foreground`, and for find and replace `--rce-find-match`,
+`--rce-find-match-current`, `--rce-find-match-border`, `--rce-widget-background`,
+`--rce-widget-foreground`, `--rce-widget-border`, `--rce-input-background`,
+`--rce-toggle-active`, `--rce-toggle-active-border` and `--rce-error`. Token colours come only from the theme, with one
 exception: a token whose theme colour is the theme's default foreground (plain
 text, and in the built-in themes operators and punctuation) is drawn in
 `--rce-foreground`, so overriding that property recolours them too.

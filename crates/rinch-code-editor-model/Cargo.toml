@@ -13,6 +13,7 @@ rinch-code-editor-buffer.workspace = true
 # grammars. A consumer that wants real highlighting turns on the language
 # features below, which forward straight to the syntax crate.
 rinch-code-editor-syntax.workspace = true
+regex.workspace = true
 unicode-width.workspace = true
 unicode-segmentation.workspace = true
 

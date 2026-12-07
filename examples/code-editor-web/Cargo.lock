@@ -1026,6 +1026,7 @@ dependencies = [
 name = "rinch-code-editor"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "rinch",
  "rinch-code-editor-model",
  "web-time",
@@ -1042,6 +1043,7 @@ dependencies = [
 name = "rinch-code-editor-model"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "rinch-code-editor-buffer",
  "rinch-code-editor-syntax",
  "unicode-segmentation",

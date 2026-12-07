@@ -21,8 +21,11 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rinch::core::{Memo, Signal};
-use rinch_code_editor_model::{EditorModel, Grid, Theme, TokenMetadata, selection_spans};
+use rinch_code_editor_model::{
+    EditorModel, Grid, Selection, Theme, TokenMetadata, selection_spans,
+};
 
+use crate::find::Find;
 use crate::styles::{LINE_HEIGHT, overflow_seg_style, seg_style};
 use crate::theme::{EditorTheme, var};
 
@@ -241,6 +244,82 @@ pub(crate) fn selection_rects(
     version.get();
     let range = visible.get();
     compute_sel_rects(&model.borrow(), &grid, range)
+}
+
+/// One line's piece of a find match. Keyed by everything it draws, so a
+/// rect whose match moved is a new rect rather than a stale one reused.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MatchRect {
+    pub key: String,
+    pub line: usize,
+    pub start_vcol: usize,
+    pub end_vcol: usize,
+    /// The match the primary selection is on.
+    pub current: bool,
+}
+
+/// The visible pieces of the find widget's matches — none while it is
+/// closed. Only the matches that touch `range` (lines) are looked at: the
+/// list is sorted, so the first is found by binary search.
+pub(crate) fn compute_match_rects(
+    model: &EditorModel,
+    matches: &[Range<usize>],
+    grid: &Grid,
+    range: Range<usize>,
+) -> Vec<MatchRect> {
+    let buffer = model.buffer();
+    if range.is_empty() || matches.is_empty() {
+        return Vec::new();
+    }
+    let first_char = buffer.line_start(range.start);
+    let past_char = if range.end < buffer.len_lines() {
+        buffer.line_start(range.end)
+    } else {
+        buffer.len_chars() + 1
+    };
+    let current = model.selections().primary().range();
+    let from = matches.partition_point(|m| m.end < first_char);
+    matches[from..]
+        .iter()
+        .take_while(|m| m.start < past_char)
+        .filter(|m| !m.is_empty())
+        .flat_map(|m| {
+            let is_current = *m == current;
+            selection_spans(buffer, grid, Selection::new(m.start, m.end), range.clone())
+                .into_iter()
+                .map(move |span| MatchRect {
+                    key: format!(
+                        "{}:{}:{}:{}",
+                        span.line, span.start_vcol, span.end_vcol, is_current
+                    ),
+                    line: span.line,
+                    start_vcol: span.start_vcol,
+                    end_vcol: span.end_vcol,
+                    current: is_current,
+                })
+        })
+        .collect()
+}
+
+/// [`compute_match_rects`], tracking what the matches depend on: the
+/// document, the scroll window, the query and whether the widget is open.
+pub(crate) fn match_rects(
+    version: Signal<u64>,
+    visible: Memo<Range<usize>>,
+    find: &Find,
+    model: &Rc<RefCell<EditorModel>>,
+    grid: Grid,
+) -> Vec<MatchRect> {
+    version.get();
+    find.rev.get();
+    let range = visible.get();
+    if !find.open.get() {
+        return Vec::new();
+    }
+    let m = model.borrow();
+    let mut state = find.state.borrow_mut();
+    let matches = state.matches(&m);
+    compute_match_rects(&m, matches, &grid, range)
 }
 
 /// The text rows also re-run when `theme` changes: the token colours come

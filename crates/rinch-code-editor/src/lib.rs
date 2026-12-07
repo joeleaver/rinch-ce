@@ -89,6 +89,7 @@ mod autoscroll;
 mod blink;
 mod clipboard;
 mod document;
+mod find;
 mod focus;
 mod handle;
 mod highlight;
@@ -383,15 +384,12 @@ pub fn CodeEditor(
         scroller: Rc::new(RefCell::new(None)),
         doc_epoch: Rc::default(),
         on_change: Rc::new(move || on_change.invoke()),
+        find: find::Find::new(),
     };
     // A drag's auto-scroll timer must not outlive the component either.
     __scope.on_cleanup({
-        let slot = input_ctx.scroller.clone();
-        move || {
-            if let Some(s) = slot.borrow_mut().take() {
-                s.stop();
-            }
-        }
+        let ctx = input_ctx.clone();
+        move || ctx.stop_drag_scroll()
     });
     // Join the registry that owns the one process-wide key interceptor, and
     // leave it on unmount — an entry left behind would keep this editor's model
@@ -425,6 +423,9 @@ pub fn CodeEditor(
         __scope.on_cleanup(move || handle.detach());
     }
 
+    // The find widget, over the text at the top right; see [`mod@find`].
+    let find_bar = find::find_bar(__scope, &input_ctx, read_only);
+
     let layers = layers::layer_stack(
         __scope,
         layers::Layers {
@@ -447,6 +448,7 @@ pub fn CodeEditor(
             theme,
             stop_after,
             probe,
+            find: input_ctx.find.clone(),
             on_mousedown: mouse::text_mousedown(input_ctx),
         },
     );
@@ -488,6 +490,7 @@ pub fn CodeEditor(
             }
 
             { view }
+            { find_bar }
         }
     }
 }

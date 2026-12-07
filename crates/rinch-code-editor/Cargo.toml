@@ -19,6 +19,8 @@ description = "A Monaco-parity code editor component for the rinch GUI framework
 rinch = { workspace = true, features = ["clipboard"] }
 
 rinch-code-editor-model.workspace = true
+# Escaping a find seed taken from the selection when regex mode is on.
+regex.workspace = true
 
 # Portable clock for the multi-click counter — std::time::Instant panics on
 # wasm32-unknown-unknown; this is the same crate rinch itself uses.

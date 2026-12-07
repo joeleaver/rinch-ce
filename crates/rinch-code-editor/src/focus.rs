@@ -149,9 +149,7 @@ pub(crate) fn release(ctx: &InputCtx) {
     if !ctx.focused.get() {
         return;
     }
-    if let Some(scroller) = ctx.scroller.borrow_mut().take() {
-        scroller.stop();
-    }
+    ctx.stop_drag_scroll();
     ctx.focused.set(false);
     ctx.notify();
 }
