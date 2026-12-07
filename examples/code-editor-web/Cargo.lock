@@ -2412,6 +2412,11 @@ version = "0.25.0"
 source = "git+https://github.com/joeleaver/tree-sitter-javascript?branch=wasm32-sysroot#b859e7b8f8e0ba3be8b54c1e0166116b88322d66"
 
 [[patch.unused]]
+name = "tree-sitter-jinja"
+version = "0.13.1"
+source = "git+https://github.com/joeleaver/tree-sitter-jinja?branch=wasm32-sysroot#0004c3357e20739b241939b6dbae8547b70c18a4"
+
+[[patch.unused]]
 name = "tree-sitter-json"
 version = "0.24.8"
 source = "git+https://github.com/joeleaver/tree-sitter-json?branch=wasm32-sysroot#6616472c0ba62b61a3bae4bac30ef52f2d6c2538"
@@ -2430,6 +2435,11 @@ source = "git+https://github.com/joeleaver/tree-sitter-toml?branch=wasm32-sysroo
 name = "tree-sitter-typescript"
 version = "0.23.2"
 source = "git+https://github.com/joeleaver/tree-sitter-typescript?branch=wasm32-sysroot#9bcd9cfd20cf5c5ace5198fdf344d797e680d2fc"
+
+[[patch.unused]]
+name = "tree-sitter-xml"
+version = "0.7.0"
+source = "git+https://github.com/joeleaver/tree-sitter-xml?branch=wasm32-sysroot#c2f199cf7561fa0b3a74862599ca84f3000bf260"
 
 [[patch.unused]]
 name = "tree-sitter-yaml"

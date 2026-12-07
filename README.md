@@ -136,7 +136,7 @@ cd examples/code-editor-web && trunk serve --port 8099
 ## Status
 
 Working: rope buffer with multi-cursor editing and undo, tree-sitter
-highlighting (10 languages, each behind its own `lang-*` feature so you compile
+highlighting (11 languages, XML and SVG among them, each behind its own `lang-*` feature so you compile
 in only the grammars you use; Jinja templates get their HTML highlighted too, though not the CSS or
 JavaScript inside a template's `<style>` or `<script>`),
 fixed-height vertical virtualization, horizontal

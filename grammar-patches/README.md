@@ -14,7 +14,7 @@ tree-sitter handles this by shipping a minimal freestanding header set in the
 `tree-sitter-language` crate, which publishes its path as build metadata
 (`DEP_TREE_SITTER_LANGUAGE_WASM_HEADERS`, via its `links` key).
 
-Almost no grammar reads it. That is the whole fix for seven of the ten.
+Almost no grammar reads it. That is the whole fix for seven of the eleven.
 
 Two needed more, because the header set was *minimal* up to tree-sitter-language
 0.1.7 — `string.h` declared only `memcpy` and `strlen`, `wctype.h` only
@@ -27,6 +27,7 @@ they stay until the next rebase of those forks drops them:
 |---|---|
 | rust, typescript, javascript, json, toml, yaml | read the header path in `build.rs` |
 | jinja | that, plus a dependency on `tree-sitter-language`: the published crate depends on the `tree-sitter` runtime instead, and the header path only reaches the build scripts of direct dependents |
+| xml | read the header path, and include `<wchar.h>` in the shared scanner header for `wchar_t`, which glibc leaks through `<wctype.h>` and the freestanding headers do not |
 | css | read the header path, and stop compiling `tree-sitter-language`'s `wasm-src` C files (see the allocator, below) |
 | html | that, plus `strncpy` → `memcpy` and an ASCII `towupper` |
 | markdown | stop compiling `wasm-src` in `build.rs`, as css; drop a dead `#include <wchar.h>`, add ASCII `isdigit`/`towlower`/`strcmp` |

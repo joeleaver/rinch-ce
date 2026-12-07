@@ -49,6 +49,7 @@ lang-toml = ["tree-sitter", "rinch-code-editor-model/lang-toml"]
 lang-yaml = ["tree-sitter", "rinch-code-editor-model/lang-yaml"]
 lang-markdown = ["tree-sitter", "rinch-code-editor-model/lang-markdown"]
 lang-jinja = ["tree-sitter", "rinch-code-editor-model/lang-jinja"]
+lang-xml = ["tree-sitter", "rinch-code-editor-model/lang-xml"]
 
 all-languages = ["tree-sitter", "rinch-code-editor-model/all-languages"]
 

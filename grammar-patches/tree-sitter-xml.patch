@@ -1,0 +1,33 @@
+diff --git a/bindings/rust/build.rs b/bindings/rust/build.rs
+index 27e35af..d47f37b 100644
+--- a/bindings/rust/build.rs
++++ b/bindings/rust/build.rs
+@@ -8,6 +8,14 @@ fn main() {
+     config.std("c11").include(&xml_dir);
+     config.flag_if_supported("-Wno-unused-value");
+ 
++    // wasm32-unknown-unknown has no libc, so <wctype.h> and <string.h> are
++    // absent and the scanners fail to compile. tree-sitter-language already
++    // ships a freestanding header set for this target and exports its path as
++    // build metadata; pick it up when it is available.
++    if let Ok(wasm_headers) = std::env::var("DEP_TREE_SITTER_LANGUAGE_WASM_HEADERS") {
++        config.include(wasm_headers);
++    }
++
+     #[cfg(target_env = "msvc")]
+     config.flag("-utf-8");
+ 
+diff --git a/common/scanner.h b/common/scanner.h
+index c2cb109..0eb36e6 100644
+--- a/common/scanner.h
++++ b/common/scanner.h
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include "tree_sitter/parser.h"
++// `wchar_t` is declared by <wchar.h> (and <stddef.h>), not <wctype.h>: glibc
++// happens to leak it through <wctype.h>, the freestanding wasm32 headers do not.
++#include <wchar.h>
+ #include <wctype.h>
+ 
+ enum TokenType {
