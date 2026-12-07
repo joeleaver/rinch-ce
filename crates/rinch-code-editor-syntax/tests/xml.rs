@@ -134,11 +134,20 @@ fn an_svg_highlights_its_tags_attributes_values_and_comments() {
 }
 
 #[test]
-fn a_half_typed_element_still_highlights_the_document_around_it() {
-    let (mut h, b) = parsed("<svg width=\"10\">\n  <rect x=\n</svg>\n");
+fn a_tag_just_begun_still_highlights_the_document_around_it() {
+    // The moment after typing `<` for a new child: the grammar recovers and the
+    // enclosing element still closes. (An element left open is a different
+    // matter: XML's end tags must match, so `<rect x="1">` before `</svg>`
+    // leaves the `</svg>` an error, as an XML parser would.)
+    let (mut h, b) = parsed("<svg width=\"10\">\n  <\n</svg>\n");
     assert_eq!(colour_of(&mut h, &b, 0, "svg", 0), TAG);
     assert_eq!(colour_of(&mut h, &b, 0, "width", 0), PROPERTY);
     assert_eq!(colour_of(&mut h, &b, 0, "10", 0), STRING);
+    assert_eq!(
+        colour_of(&mut h, &b, 2, "svg", 0),
+        TAG,
+        "the element still closes"
+    );
 }
 
 #[test]

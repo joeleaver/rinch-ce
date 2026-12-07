@@ -147,6 +147,7 @@ tree-sitter-css = { git = "https://github.com/joeleaver/tree-sitter-css", branch
 # so its build script never saw the header path; the fork adds that dependency
 # too. The crate lives in a subdirectory of its repository, which cargo finds.
 tree-sitter-jinja = { git = "https://github.com/joeleaver/tree-sitter-jinja", branch = "wasm32-sysroot" }
-# XML's scanner names `wchar_t` without including <wchar.h>, which glibc leaks
-# through <wctype.h> and the freestanding headers do not; the fork includes it.
+# XML: the header path, as for the others, and its scanner names `wchar_t`
+# without including <wchar.h>, which glibc leaks through <wctype.h> and the
+# freestanding headers do not; the fork includes it.
 tree-sitter-xml = { git = "https://github.com/joeleaver/tree-sitter-xml", branch = "wasm32-sysroot" }

@@ -70,7 +70,8 @@ tree-sitter-css = { git = "https://github.com/joeleaver/tree-sitter-css", branch
 # Jinja's crate did not depend on tree-sitter-language, so its build script
 # never saw the header path; the fork adds that dependency.
 tree-sitter-jinja = { git = "https://github.com/joeleaver/tree-sitter-jinja", branch = "wasm32-sysroot" }
-# XML's scanner names `wchar_t` without including <wchar.h>; the fork includes it.
+# XML: the header path, and <wchar.h> for `wchar_t`, which its scanner names
+# without including.
 tree-sitter-xml = { git = "https://github.com/joeleaver/tree-sitter-xml", branch = "wasm32-sysroot" }
 
 # Debug wasm is otherwise slow enough to muddy any judgement about the editor's

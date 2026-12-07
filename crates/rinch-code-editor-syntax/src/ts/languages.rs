@@ -174,8 +174,9 @@ pub static LANGUAGES: &[LanguageConfig] = &[
             nodes: &["content", "raw_body"],
         },
     ),
-    // The crate also ships a DTD grammar; a standalone `.dtd` file is rare
-    // enough in practice that it is not registered. An internal DTD subset
+    // The crate also ships a DTD grammar, compiled into every `lang-xml` build
+    // (its build script has no way to leave it out); a standalone `.dtd` file
+    // is rare enough in practice that it is not registered. An internal DTD subset
     // inside an XML document's `<!DOCTYPE … [ … ]>` is part of the XML grammar
     // itself, so it highlights either way.
     language!(
