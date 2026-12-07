@@ -255,3 +255,34 @@ fn replace_is_refused_when_read_only() {
     assert!(f.replace(&mut m, "dog").is_none());
     assert_eq!(m.text(), "cat cat");
 }
+
+#[test]
+fn next_wraps_from_an_empty_match_at_the_end_of_the_document() {
+    let mut m = model("a\nb");
+    let mut f = regex("$");
+    m.set_cursor(3);
+    assert_eq!(
+        f.select_next(&mut m),
+        Some(1..1),
+        "wraps, not stuck at 3..3"
+    );
+}
+
+#[test]
+fn previous_reaches_a_match_that_ends_at_an_empty_match_caret() {
+    let mut m = model("abb");
+    let mut f = regex("b*");
+    m.set_cursor(3);
+    assert_eq!(f.select_prev(&mut m), Some(1..3));
+    assert_eq!(f.select_prev(&mut m), Some(0..0));
+}
+
+#[test]
+fn replace_all_leaves_a_caret_a_caret() {
+    let mut m = model("ab\ncd");
+    let mut f = regex("^");
+    m.set_cursor(3);
+    f.replace_all(&mut m, "// ");
+    assert_eq!(m.text(), "// ab\n// cd");
+    assert_eq!(selected(&m), 9..9, "after the text inserted at it");
+}

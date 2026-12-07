@@ -43,9 +43,14 @@ fn count_text(status: &FindStatus) -> String {
 
 /// The status, re-read whenever the document, the selection or the query
 /// moves (the `version` and `rev` reads are what make a closure track them).
+/// Nothing is searched while the widget is closed: typing with a query left
+/// over must not re-run it on every key.
 fn status(version: Signal<u64>, find: &Find, model: &Rc<RefCell<EditorModel>>) -> FindStatus {
     version.get();
     find.rev.get();
+    if !find.open.get() {
+        return FindStatus::Empty;
+    }
     find.state.borrow_mut().status(&model.borrow())
 }
 

@@ -134,8 +134,23 @@ impl Searcher {
         buffer: &Buffer,
         before: usize,
     ) -> Option<Range<usize>> {
+        self.find_last_before_except(text, buffer, before, None)
+    }
+
+    /// [`find_last_before`](Self::find_last_before), passing over the match
+    /// that is exactly char range `except` — the empty match a caret already
+    /// sits on, so stepping back reaches the one before it, even one that
+    /// ends at the caret.
+    pub fn find_last_before_except(
+        &self,
+        text: &str,
+        buffer: &Buffer,
+        before: usize,
+        except: Option<Range<usize>>,
+    ) -> Option<Range<usize>> {
         let rope = buffer.rope();
         let limit = rope.char_to_byte(before.min(rope.len_chars()));
+        let except = except.map(|r| rope.char_to_byte(r.start)..rope.char_to_byte(r.end));
         let mut last = None;
         let mut from = 0;
         while let Some(m) = self.next_match(text, from) {
@@ -143,7 +158,9 @@ impl Searcher {
                 break;
             }
             from = resume_after(text, &m);
-            last = Some(m);
+            if except.as_ref() != Some(&m) {
+                last = Some(m);
+            }
         }
         last.map(|m| rope.byte_to_char(m.start)..rope.byte_to_char(m.end))
     }

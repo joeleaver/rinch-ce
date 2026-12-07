@@ -14,7 +14,8 @@ impl EditorModel {
     /// order, and must not overlap (matches of one search never do). Every
     /// selection rides the change: its start stays before text inserted at it
     /// and its end goes after, so a selection that was exactly a replaced
-    /// range ends up selecting the replacement.
+    /// range ends up selecting the replacement. A caret stays a caret, after
+    /// any text inserted at it.
     ///
     /// Refused — `None`, nothing changed — while the model is read-only, and
     /// when there is nothing to replace. Closes the open undo group on both
@@ -40,6 +41,9 @@ impl EditorModel {
         let items = before
             .iter()
             .map(|sel| {
+                if sel.is_empty() {
+                    return Selection::cursor(map_offset(&edits, sel.start(), true));
+                }
                 let start = map_offset(&edits, sel.start(), false);
                 let end = map_offset(&edits, sel.end(), true);
                 if sel.is_reversed() {
@@ -59,6 +63,10 @@ impl EditorModel {
 /// goes to the start of the replacement, or with `after` to its end. An
 /// offset at a replaced range's edges stays outside it: before it at its
 /// start, after it at its end.
+///
+/// Not the buffer's `Change::map_offset`: that sends an offset inside a
+/// replaced range to the replacement's end, where a selection's start must go
+/// to its start.
 fn map_offset(edits: &[Edit], offset: usize, after: bool) -> usize {
     let mut delta: isize = 0;
     for e in edits {

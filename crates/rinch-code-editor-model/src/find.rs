@@ -35,7 +35,9 @@ pub enum FindStatus {
     /// A valid query with no match in the document.
     NoResults,
     /// `total` matches (at least that many when `capped`); `current` is the
-    /// 1-based index of the match the selection is, if it is one.
+    /// 1-based index of the match the selection is, if it is one. The list
+    /// is of non-overlapping matches, so stepping onto a match that overlaps
+    /// them (`aa` in `aaa`, from offset 1) has no index: `None`, "? of N".
     Results {
         current: Option<usize>,
         total: usize,
@@ -139,9 +141,12 @@ impl FindState {
             let (searcher, text) = self.prepare(model)?;
             let buffer = model.buffer();
             let mut found = searcher.find_from(text, buffer, sel.end);
-            // An empty match at the caret is the selection already: step past.
+            // An empty match at the caret is the selection already: step past,
+            // or at the very end of the document, on to the wrap.
             if found.as_ref() == Some(&sel) && sel.is_empty() {
-                found = searcher.find_from(text, buffer, sel.end + 1);
+                found = (sel.end < buffer.len_chars())
+                    .then(|| searcher.find_from(text, buffer, sel.end + 1))
+                    .flatten();
             }
             found.or_else(|| searcher.find_from(text, buffer, 0))
         };
@@ -155,14 +160,14 @@ impl FindState {
         let found = {
             let (searcher, text) = self.prepare(model)?;
             let buffer = model.buffer();
-            let mut found = searcher.find_last_before(text, buffer, sel.start);
-            if found.as_ref() == Some(&sel) && sel.is_empty() {
-                found = sel
-                    .start
-                    .checked_sub(1)
-                    .and_then(|b| searcher.find_last_before(text, buffer, b));
-            }
-            found.or_else(|| searcher.find_last_before(text, buffer, buffer.len_chars()))
+            // An empty match at the caret is the selection already: pass over
+            // it, to the match before (which may end right at the caret).
+            let except = sel.is_empty().then(|| sel.clone());
+            searcher
+                .find_last_before_except(text, buffer, sel.start, except.clone())
+                .or_else(|| {
+                    searcher.find_last_before_except(text, buffer, buffer.len_chars(), except)
+                })
         };
         select(model, found)
     }

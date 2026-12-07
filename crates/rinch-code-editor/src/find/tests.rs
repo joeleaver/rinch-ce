@@ -109,6 +109,35 @@ fn ctrl_f_opens_seeded_with_the_word_at_the_caret_and_takes_the_keyboard() {
 }
 
 #[test]
+fn ctrl_f_again_selects_the_occurrence_at_the_caret() {
+    let ed = Mounted::mount("let cat = cat;", Signal::new(false));
+    ed.handle.set_cursor(5);
+    press_ctrl("f");
+    key_in(&ed, "Find", key("Escape"));
+    // The same word, so the query does not change; the selection still must.
+    ed.handle.set_cursor(11);
+    press_ctrl("f");
+    assert_eq!(selected(&ed), Some(10..13));
+    assert_eq!(count(&ed), "2 of 2");
+}
+
+#[test]
+fn a_seed_is_escaped_in_regex_mode() {
+    let ed = Mounted::mount("a.b axb", Signal::new(false));
+    press_ctrl("f");
+    click(&ed, "Use regular expression (Alt+R)");
+    key_in(&ed, "Find", key("Escape"));
+    let ctx = ed.handle.find_ctx().unwrap();
+    ctx.model
+        .borrow_mut()
+        .set_selections(rinch_code_editor_model::Selections::single(Selection::new(
+            0, 3,
+        )));
+    press_ctrl("f");
+    assert_eq!(count(&ed), "1 of 1", "`a.b` literally, not `a` any `b`");
+}
+
+#[test]
 fn typing_a_query_selects_from_where_the_search_began() {
     // The caret is in punctuation, so nothing is seeded.
     let ed = Mounted::mount("ab -- ab abc", Signal::new(false));

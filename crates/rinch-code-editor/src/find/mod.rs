@@ -126,7 +126,14 @@ pub(crate) fn open(ctx: &InputCtx, replace: bool) {
         (seed, start, m.is_read_only())
     };
     find.search_start.set(start);
+    let seeded = seed.is_some();
     if let Some(seed) = seed {
+        // Monaco: a seed is text to find, so in regex mode it is escaped.
+        let seed = if find.regex.get() {
+            regex::escape(&seed)
+        } else {
+            seed
+        };
         find.query.set(seed);
     }
     find.open.set(true);
@@ -134,7 +141,9 @@ pub(crate) fn open(ctx: &InputCtx, replace: bool) {
         find.replace_open.set(true);
     }
     focus::release(ctx);
-    query_changed(ctx);
+    // A seed selects its match even when it is the query already: the caret
+    // may be on another occurrence than the one last selected.
+    search(ctx, seeded);
     // Monaco: Ctrl+H with something to find already goes to the replace field.
     let to_replace = replace && !read_only && !find.query.with(String::is_empty);
     focus_field(ctx, to_replace);
@@ -150,6 +159,12 @@ pub(crate) fn close(ctx: &InputCtx) {
 /// The query or a toggle changed: search again, selecting the first match at
 /// or after where the search started.
 pub(crate) fn query_changed(ctx: &InputCtx) {
+    search(ctx, false);
+}
+
+/// Take the widget's query into the search and, if it changed or `reselect`,
+/// select the first match at or after where the search started.
+fn search(ctx: &InputCtx, reselect: bool) {
     let find = &ctx.find;
     let query = SearchQuery {
         pattern: find.query.get(),
@@ -157,10 +172,13 @@ pub(crate) fn query_changed(ctx: &InputCtx) {
         whole_word: find.whole_word.get(),
         regex: find.regex.get(),
     };
-    if !find.state.borrow_mut().set_query(query) {
+    let changed = find.state.borrow_mut().set_query(query);
+    if !changed && !reselect {
         return;
     }
-    find.bump_rev();
+    if changed {
+        find.bump_rev();
+    }
     let found = {
         let mut m = ctx.model.borrow_mut();
         find.state
@@ -244,6 +262,8 @@ pub(crate) fn toggle_replace(ctx: &InputCtx) {
 /// selected so typing replaces it.
 pub(crate) fn focus_field(ctx: &InputCtx, replace: bool) {
     let find = &ctx.find;
+    // A read-only editor has no replace row to go to.
+    let replace = replace && !ctx.model.borrow().is_read_only();
     let (slot, text) = if replace {
         find.replace_open.set(true);
         (&find.replace_input, find.replacement.get())
