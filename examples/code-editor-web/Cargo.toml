@@ -18,14 +18,14 @@ description = "Browser host for the code-editor component: the same CodeEditor t
 # the workspace and carries its own lockfile. Keep the two in step; a mismatch
 # means two different rinch instances and the type-identity failure the editor
 # crate's README warns about.
-rinch = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e", default-features = false, features = [
+rinch = { git = "https://github.com/joeleaver/rinch", rev = "26fa13291fe97e47ffdca26fa6a4a07380c51989", default-features = false, features = [
     "components",
     "theme",
 ] }
-rinch-core = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e", features = [
+rinch-core = { git = "https://github.com/joeleaver/rinch", rev = "26fa13291fe97e47ffdca26fa6a4a07380c51989", features = [
     "theme",
 ] }
-rinch-web = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e" }
+rinch-web = { git = "https://github.com/joeleaver/rinch", rev = "26fa13291fe97e47ffdca26fa6a4a07380c51989" }
 
 # The component under test, with the Rust grammar compiled in — the same feature
 # the desktop demo picks, so the two demos are comparable line for line.
