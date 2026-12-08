@@ -53,8 +53,7 @@ rinch-code-editor-collab = { path = "crates/rinch-code-editor-collab" }
 # (which repeats it, being outside this workspace); the README says how a
 # consumer follows: with the full 40-character hash, copied exactly, because
 # Cargo compares the rev as written and an abbreviated one is another source.
-# The rev is rinch `main` of 2026-12-03; the commits after it, to 3cc647ba4,
-# change rinch's tests, docs and CI but no library code.
+# The rev is rinch `main` of 2026-12-08 (26fa13291, after rinch#3230).
 #
 # To build against a local rinch working tree instead — testing an unmerged
 # rinch branch, say — use a `[patch]` in `.cargo/config.toml`; that file is
@@ -63,8 +62,8 @@ rinch-code-editor-collab = { path = "crates/rinch-code-editor-collab" }
 #
 # `default-features = false` mirrors rinch's own workspace: "desktop" is never
 # implicit and must be named explicitly by consumers.
-rinch = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e", default-features = false }
-rinch-core = { git = "https://github.com/joeleaver/rinch", rev = "578b6b8a28d270f6b6ab569858f095f62b3bee6e" }
+rinch = { git = "https://github.com/joeleaver/rinch", rev = "26fa13291fe97e47ffdca26fa6a4a07380c51989", default-features = false }
+rinch-core = { git = "https://github.com/joeleaver/rinch", rev = "26fa13291fe97e47ffdca26fa6a4a07380c51989" }
 
 # Text storage. char- AND line-indexed, no_std-friendly, wasm-clean.
 # char indexing matches automerge's codepoint-indexed Text exactly, so the
