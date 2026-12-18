@@ -11,6 +11,9 @@
 //!   description of those bytes.
 //! - **On an exact tie, the earliest pattern in the query wins.** This is why
 //!   `highlights.scm` files put their most specific patterns first.
+//! - **On an exact tie between the host and an injected layer, the host wins.**
+//!   Pattern indices belong to separate queries, so comparing them across
+//!   layers would be arbitrary.
 //!
 //! Both fall out of one sort plus painting in order: sort by start ascending,
 //! end *descending*, pattern index *descending*, then paint. Whatever paints
@@ -29,6 +32,8 @@ pub(crate) struct Capture {
     pub end_byte: usize,
     pub pattern_index: usize,
     pub metadata: TokenMetadata,
+    /// True for a capture from the injected language's query.
+    pub injected: bool,
 }
 
 /// Order captures so that painting front-to-back yields the precedence rules
@@ -38,6 +43,7 @@ pub(crate) fn sort_captures(captures: &mut [Capture]) {
         a.start_byte
             .cmp(&b.start_byte)
             .then(b.end_byte.cmp(&a.end_byte))
+            .then(b.injected.cmp(&a.injected))
             .then(b.pattern_index.cmp(&a.pattern_index))
     });
 }
@@ -152,6 +158,14 @@ mod tests {
             end_byte: range.end,
             pattern_index: pattern,
             metadata: meta(fg),
+            injected: false,
+        }
+    }
+
+    fn injected_capture(range: Range<usize>, pattern: usize, fg: u16) -> Capture {
+        Capture {
+            injected: true,
+            ..capture(range, pattern, fg)
         }
     }
 
@@ -201,6 +215,17 @@ mod tests {
         // Same bytes captured by pattern 0 and pattern 3; pattern 0 must win,
         // matching tree-sitter-highlight's "first pattern in the query" rule.
         let out = paint("abcd", vec![capture(0..4, 3, 9), capture(0..4, 0, 7)]);
+        assert_eq!(runs(&out[0]), vec![(0, 4, 7)]);
+    }
+
+    #[test]
+    fn on_an_exact_range_tie_the_host_capture_wins_over_the_injected_layer() {
+        // Pattern indices come from different queries, so they are not
+        // compared across layers; the host capture wins the tie.
+        let out = paint(
+            "abcd",
+            vec![injected_capture(0..4, 0, 9), capture(0..4, 5, 7)],
+        );
         assert_eq!(runs(&out[0]), vec![(0, 4, 7)]);
     }
 

@@ -170,6 +170,7 @@ impl InjectedLayer {
                             end_byte,
                             pattern_index: m.pattern_index,
                             metadata,
+                            injected: true,
                         });
                     },
                 );
