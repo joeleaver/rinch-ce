@@ -284,3 +284,22 @@ fn a_viewport_below_the_first_line_still_gets_html_colours() {
     assert_eq!(colour_of(&mut h, &b, 201, "div", 0), TAG);
     assert_eq!(colour_of(&mut h, &b, 150, "{{", 0), KEYWORD);
 }
+
+
+#[test]
+fn unregistered_injected_language_returns_an_error() {
+    let mut config = *languages::by_name("jinja").expect("lang-jinja feature is on");
+    let injection = config.injection.expect("jinja injects html");
+    config.injection = Some(languages::CombinedInjection {
+        language: "not-a-registered-language",
+        ..injection
+    });
+
+    let err = TreeSitterHighlighter::for_language(&config, theme())
+        .err()
+        .expect("unknown injected language must fail");
+    assert!(
+        err.to_string().contains("not-a-registered-language"),
+        "unexpected error: {err}"
+    );
+}

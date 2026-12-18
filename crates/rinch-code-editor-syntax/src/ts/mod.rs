@@ -26,6 +26,8 @@ pub enum SyntaxError {
     Language(tree_sitter::LanguageError),
     /// The highlight query failed to compile against the grammar.
     Query(tree_sitter::QueryError),
+    /// A language's injection names a language that is not registered.
+    UnknownLanguage(&'static str),
 }
 
 impl std::fmt::Display for SyntaxError {
@@ -33,6 +35,7 @@ impl std::fmt::Display for SyntaxError {
         match self {
             Self::Language(e) => write!(f, "incompatible grammar: {e}"),
             Self::Query(e) => write!(f, "invalid highlight query: {e}"),
+            Self::UnknownLanguage(name) => write!(f, "unknown injected language: {name}"),
         }
     }
 }
@@ -98,23 +101,18 @@ impl TreeSitterHighlighter {
     /// Build a highlighter for one of the bundled languages, including the
     /// language it injects, if it has one.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If the injected language is not registered. Each language's cargo
-    /// feature turns on the features of the languages it injects, and a test
-    /// checks every injection names a registered language, so this is a
-    /// packaging error, not one a document can cause.
+    /// Returns [`SyntaxError::UnknownLanguage`] if the injected language is not
+    /// registered, or another [`SyntaxError`] if a grammar or query fails to
+    /// load.
     pub fn for_language(config: &LanguageConfig, theme: Theme) -> Result<Self, SyntaxError> {
         let host = config.grammar();
         let injected = config
             .injection
             .map(|injection| {
-                let inner = languages::by_name(injection.language).unwrap_or_else(|| {
-                    panic!(
-                        "{} injects {}, which this build does not register",
-                        config.name, injection.language
-                    )
-                });
+                let inner = languages::by_name(injection.language)
+                    .ok_or(SyntaxError::UnknownLanguage(injection.language))?;
                 InjectedLayer::new(
                     &host,
                     &injection,
@@ -189,6 +187,7 @@ impl TreeSitterHighlighter {
                     end_byte: node.end_byte(),
                     pattern_index: m.pattern_index,
                     metadata: self.capture_metadata[capture.index as usize],
+                    injected: false,
                 });
             }
         }
